@@ -34,8 +34,9 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -142,7 +143,9 @@ fun NextStepSheetContent(prompt: NextStepPrompt, onChoose: (NextStepChoice) -> U
     val title = remember(prompt) { NextStepText.title(resources, prompt.part) }
     val jobLine = remember(prompt) { NextStepText.jobLine(resources, prompt.part) }
     val stops = remember(prompt) { NextStepRoute.stops(prompt).take(MAX_ROUTE_STOPS) }
-    var selected by remember(prompt) { mutableStateOf(prompt.choices.first()) }
+    // Saved by index so the picked stop survives rotation; keyed by the stop it belongs to.
+    var selectedIndex by rememberSaveable(prompt.entryId) { mutableIntStateOf(0) }
+    val selected = prompt.choices.getOrElse(selectedIndex) { prompt.choices.first() }
     val sendLabel = remember(prompt, selected) { NextStepText.send(resources, prompt.part, selected) }
 
     Column(
@@ -172,7 +175,7 @@ fun NextStepSheetContent(prompt: NextStepPrompt, onChoose: (NextStepChoice) -> U
             stops = stops,
             choices = prompt.choices,
             selected = selected,
-            onSelect = { selected = it },
+            onSelect = { choice -> selectedIndex = prompt.choices.indexOf(choice).coerceAtLeast(0) },
         )
         Button(
             onClick = { onChoose(selected) },

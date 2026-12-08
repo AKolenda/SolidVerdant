@@ -21,7 +21,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import java.io.IOException
-import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -63,6 +62,15 @@ class NextStepPrompter @Inject constructor(
     init {
         // Created from Application.onCreate, before any receiver, service or tile can stop a timer.
         StoppedEntries.listener = ::onStopped
+        StoppedEntries.signedOutListener = ::clearForSignOut
+    }
+
+    /** Sign-out: a prompt names the part the previous account worked on, so none outlive it. */
+    private fun clearForSignOut() {
+        _prompts.value = emptyList()
+        synchronized(recentEntryIds) { recentEntryIds.clear() }
+        NextStepLookupWorker.cancelAll(context)
+        NextStepNotifications.cancelAllPrompts(context)
     }
 
     fun setUiVisible(visible: Boolean) {
@@ -124,7 +132,7 @@ class NextStepPrompter @Inject constructor(
             itemId = prompt.part.itemId,
             partNumber = prompt.part.partNumber,
             change = choice.change,
-            idempotencyKey = newIdempotencyKey(),
+            idempotencyKey = idempotencyKey(prompt.entryId),
         )
     }
 
@@ -144,7 +152,14 @@ class NextStepPrompter @Inject constructor(
     }
 
     companion object {
-        /** One key per answer, kept across retries so the calendar applies it once. */
-        fun newIdempotencyKey(): String = "solidverdant:${UUID.randomUUID()}"
+        private val KEY_UNSAFE = Regex("[^a-zA-Z0-9:_-]")
+        private const val KEY_MAX = 128
+
+        /**
+         * One key per prompt, kept across retries and shared by the sheet and the notification, so
+         * the calendar takes one answer for a stop: a second, different answer is refused as a
+         * reused key instead of also being applied.
+         */
+        fun idempotencyKey(entryId: String): String = "solidverdant:${entryId.replace(KEY_UNSAFE, "_")}".take(KEY_MAX)
     }
 }

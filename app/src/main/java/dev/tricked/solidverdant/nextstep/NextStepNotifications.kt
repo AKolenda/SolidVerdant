@@ -11,6 +11,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.net.toUri
@@ -27,14 +28,12 @@ import timber.log.Timber
 object NextStepNotifications {
     private const val CHANNEL_ID = "next_step"
     private const val FAILURE_NOTIFICATION_ID = 3002
-    private const val PROMPT_ID_BASE = 10_000
-    private const val PROMPT_ID_SPAN = 0xFFFF
+
+    /** Every prompt uses this id; its tag is the stopped entry's id, so prompts never collide. */
+    private const val PROMPT_NOTIFICATION_ID = 3001
     private const val MAX_ACTIONS = 3
     private const val REQ_OPEN_APP = 30
     private const val REQ_OPEN_CALENDAR = 31
-
-    /** One notification per stopped entry, so a second stop never replaces the first question. */
-    fun promptNotificationId(entryId: String): Int = PROMPT_ID_BASE + (entryId.hashCode() and PROMPT_ID_SPAN)
 
     fun ensureChannel(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -66,16 +65,14 @@ object NextStepNotifications {
                     .setContentTitle(resources.getString(R.string.next_step_title_unnamed))
                     .build(),
             )
-        val notificationId = promptNotificationId(prompt.entryId)
         prompt.choices.take(MAX_ACTIONS).forEachIndexed { index, choice ->
-            builder.addAction(
-                R.drawable.ic_timer,
-                NextStepText.choice(resources, choice),
-                // Distinct per prompt and choice, so posting one prompt never rewrites another's actions.
-                choiceIntent(context, prompt, choice, requestCode = notificationId * MAX_ACTIONS + index),
-            )
+            builder.addAction(R.drawable.ic_timer, NextStepText.choice(resources, choice), choiceIntent(context, prompt, choice, index))
         }
-        notify(context, notificationId, builder)
+        try {
+            NotificationManagerCompat.from(context).notify(prompt.entryId, PROMPT_NOTIFICATION_ID, builder.build())
+        } catch (e: SecurityException) {
+            Timber.w(e, "Next-step prompt notification suppressed: notification permission missing")
+        }
     }
 
     fun showFailure(context: Context, partNumber: String, reason: String?, baseUrl: String) {
@@ -99,7 +96,15 @@ object NextStepNotifications {
     }
 
     fun cancelPrompt(context: Context, entryId: String) {
-        NotificationManagerCompat.from(context).cancel(promptNotificationId(entryId))
+        NotificationManagerCompat.from(context).cancel(entryId, PROMPT_NOTIFICATION_ID)
+    }
+
+    /** Clears every prompt notification, for sign-out. */
+    fun cancelAllPrompts(context: Context) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        manager.activeNotifications
+            .filter { it.id == PROMPT_NOTIFICATION_ID }
+            .forEach { manager.cancel(it.tag, it.id) }
     }
 
     private fun notify(context: Context, id: Int, builder: NotificationCompat.Builder) {
@@ -110,22 +115,26 @@ object NextStepNotifications {
         }
     }
 
-    private fun choiceIntent(context: Context, prompt: NextStepPrompt, choice: NextStepChoice, requestCode: Int): PendingIntent {
+    private fun choiceIntent(context: Context, prompt: NextStepPrompt, choice: NextStepChoice, index: Int): PendingIntent {
         val part = prompt.part
         val intent = Intent(context, NextStepActionReceiver::class.java).apply {
             action = NextStepActionReceiver.ACTION_CHOOSE
+            // The data makes each prompt's and choice's PendingIntent distinct, so posting one
+            // prompt never rewrites the actions of another.
+            data = Uri.Builder().scheme("solidverdant-next-step").authority("prompt")
+                .appendPath(prompt.entryId).appendPath(index.toString()).build()
             putExtra(NextStepActionReceiver.EXTRA_ENTRY_ID, prompt.entryId)
             putExtra(NextStepActionReceiver.EXTRA_BASE_URL, prompt.baseUrl)
             putExtra(NextStepActionReceiver.EXTRA_EVENT_ID, part.eventId)
             putExtra(NextStepActionReceiver.EXTRA_ITEM_ID, part.itemId)
             putExtra(NextStepActionReceiver.EXTRA_PART_NUMBER, part.partNumber)
             putExtra(NextStepActionReceiver.EXTRA_CHANGE, Json.encodeToString(NextStepChange.serializer(), choice.change))
-            // Fixed now, so pressing the action twice still changes the part once.
-            putExtra(NextStepActionReceiver.EXTRA_IDEMPOTENCY_KEY, NextStepPrompter.newIdempotencyKey())
+            // One key per prompt, shared with the in-app sheet: the calendar takes one answer.
+            putExtra(NextStepActionReceiver.EXTRA_IDEMPOTENCY_KEY, NextStepPrompter.idempotencyKey(prompt.entryId))
         }
         return PendingIntent.getBroadcast(
             context,
-            requestCode,
+            index,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )

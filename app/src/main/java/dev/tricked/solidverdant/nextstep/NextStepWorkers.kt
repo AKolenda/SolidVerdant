@@ -61,9 +61,15 @@ class NextStepLookupWorker @AssistedInject constructor(
         private const val KEY_STOPPED_AT_MS = "stopped_at_ms"
         private const val MAX_ATTEMPTS = 5
         private val MAX_AGE_MS = TimeUnit.HOURS.toMillis(2)
+        private const val TAG = "next-step-lookup"
+
+        fun cancelAll(context: Context) {
+            WorkManager.getInstance(context).cancelAllWorkByTag(TAG)
+        }
 
         fun enqueue(context: Context, stopped: StoppedEntry) {
             val request = OneTimeWorkRequestBuilder<NextStepLookupWorker>()
+                .addTag(TAG)
                 .setConstraints(CONNECTED)
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, BACKOFF_SECONDS, TimeUnit.SECONDS)
                 .setInputData(

@@ -156,4 +156,46 @@ class NextStepRulesTest {
         assertEquals(RouteStopLabel.Stage(stages[2]), stops[1].label)
         assertEquals(choices.single(), stops[1].choice)
     }
+
+    @Test
+    fun `a reopened stage names the next unfinished stage, skipping ones already done`() {
+        val stages = listOf(
+            PartStage("s1", "turning", null),
+            PartStage("s2", "milling", null),
+            PartStage("s3", "external", "Phosphate"),
+            PartStage("s4", "delivery", null),
+        )
+        val reopened = part(stages = stages, stageCompleted = listOf(false, true, false))
+
+        val choice = NextStepRules.choicesFor(reopened, null).single() as NextStepChoice.StageDone
+        val stops = NextStepRoute.stops(NextStepPrompt("e", "https://erp.example.test", reopened, listOf(choice)))
+
+        assertEquals(stages[2], choice.next)
+        assertEquals(
+            listOf(RouteStopLabel.Stage(stages[0]), RouteStopLabel.Stage(stages[2]), RouteStopLabel.Stage(stages[3])),
+            stops.map {
+                it.label
+            },
+        )
+    }
+
+    @Test
+    fun `a part out for OFC_SC shows as out and is not handed to milling`() {
+        val out = part(labels = setOf(LABEL_OFC_SC), nextOutsideProcess = "Phosphate")
+        val choices = NextStepRules.choicesFor(out, "Turning - Running")
+
+        val stops = NextStepRoute.stops(NextStepPrompt("e", "https://erp.example.test", out, choices))
+
+        assertEquals(listOf(NextStepChoice.PartComplete), choices)
+        assertEquals(RouteStop(RouteStopLabel.Outside("Phosphate"), RouteStopState.CURRENT), stops.first())
+    }
+
+    @Test
+    fun `one idempotency key per stop, within the calendar's key rules`() {
+        val key = NextStepPrompter.idempotencyKey("paused:1765130000000")
+
+        assertEquals(key, NextStepPrompter.idempotencyKey("paused:1765130000000"))
+        assertTrue(Regex("^[a-zA-Z0-9:_-]{16,128}$").matches(key))
+        assertTrue(Regex("^[a-zA-Z0-9:_-]{16,128}$").matches(NextStepPrompter.idempotencyKey("id with/odd.chars")))
+    }
 }

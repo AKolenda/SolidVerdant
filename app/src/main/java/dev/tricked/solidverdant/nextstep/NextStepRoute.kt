@@ -45,12 +45,16 @@ object NextStepRoute {
             val next = staged.next
                 ?.let { RouteStop(RouteStopLabel.Stage(it), RouteStopState.CHOICE, staged) }
                 ?: RouteStop(RouteStopLabel.Done, RouteStopState.CHOICE, staged)
-            val later = part.stages.drop(staged.index + 2)
-                .map { RouteStop(RouteStopLabel.Stage(it), RouteStopState.LATER) }
+            val later = part.stages.indices
+                .filter { it > staged.index && part.stageCompleted.getOrNull(it) != true }
+                .drop(1)
+                .map { RouteStop(RouteStopLabel.Stage(part.stages[it]), RouteStopState.LATER) }
             return listOf(current, next) + later
         }
 
         val currentLabel = when {
+            // Labelled OFC/SC: the calendar has it out for outside work, whatever hours are left.
+            LABEL_OFC_SC in part.labels -> RouteStopLabel.Outside(part.nextOutsideProcess)
             part.turningHours > 0 && LABEL_MILLING !in part.labels -> RouteStopLabel.Turning
             part.millingHours > 0 -> RouteStopLabel.Milling
             else -> RouteStopLabel.Production

@@ -34,7 +34,10 @@ object NextStepRules {
             ?: return emptyList()
         val current = part.stages[currentIndex]
         if (current.type !in SHOP_STAGES) return emptyList()
-        val next = part.stages.getOrNull(currentIndex + 1)
+        // A reopened earlier stage can leave later ones done; completing it moves past them.
+        val next = part.stages.indices
+            .firstOrNull { it > currentIndex && part.stageCompleted.getOrNull(it) != true }
+            ?.let(part.stages::get)
         return listOf(NextStepChoice.StageDone(currentIndex, current, next))
     }
 
@@ -42,7 +45,8 @@ object NextStepRules {
         val turningLeft = part.turningHours > 0 && LABEL_MILLING !in part.labels
         val millingLeft = part.millingHours > 0
         return buildList {
-            if (turningLeft && millingLeft) add(NextStepChoice.TurningDone)
+            // A part already out for outside work is not handed from turning to milling.
+            if (turningLeft && millingLeft && LABEL_OFC_SC !in part.labels) add(NextStepChoice.TurningDone)
             if (LABEL_OFC_SC !in part.labels) add(NextStepChoice.SendOut(part.nextOutsideProcess))
             add(NextStepChoice.PartComplete)
         }

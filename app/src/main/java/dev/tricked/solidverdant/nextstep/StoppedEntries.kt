@@ -28,6 +28,14 @@ object StoppedEntries {
     @Volatile
     var listener: ((StoppedEntry) -> Unit)? = null
 
+    @Volatile
+    var signedOutListener: (() -> Unit)? = null
+
+    /** Called by the sign-out cleanup, so prompts about the previous account's parts are dropped. */
+    fun signedOut() {
+        signedOutListener?.invoke()
+    }
+
     fun publish(entry: TimeEntry, nowMs: Long = System.currentTimeMillis()) {
         if (entry.type != TimeEntryType.WORK) return
         publish(entry.id, entry.projectId, entry.taskId, nowMs)
