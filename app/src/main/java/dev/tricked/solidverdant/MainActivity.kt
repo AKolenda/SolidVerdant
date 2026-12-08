@@ -185,8 +185,9 @@ open class MainActivity : ComponentActivity() {
         if (intent?.action == NextStepNotifications.ACTION_OPEN_PROMPT) {
             val entryId = intent.getStringExtra(NextStepNotifications.EXTRA_ENTRY_ID)
             val projectId = intent.getStringExtra(NextStepNotifications.EXTRA_PROJECT_ID)
-            if (entryId != null && projectId != null) {
-                nextStepPrompter.reask(entryId, projectId, intent.getStringExtra(NextStepNotifications.EXTRA_TASK_ID))
+            val calendarUrl = intent.getStringExtra(NextStepNotifications.EXTRA_BASE_URL)
+            if (entryId != null && projectId != null && calendarUrl != null) {
+                nextStepPrompter.reask(entryId, projectId, intent.getStringExtra(NextStepNotifications.EXTRA_TASK_ID), calendarUrl)
             }
             intent.action = null
         }

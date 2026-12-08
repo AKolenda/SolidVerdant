@@ -38,6 +38,7 @@ object NextStepNotifications {
     const val EXTRA_ENTRY_ID = "next_step_entry_id"
     const val EXTRA_PROJECT_ID = "next_step_project_id"
     const val EXTRA_TASK_ID = "next_step_task_id"
+    const val EXTRA_BASE_URL = "next_step_base_url"
 
     fun ensureChannel(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -155,6 +156,7 @@ object NextStepNotifications {
             putExtra(EXTRA_ENTRY_ID, prompt.entryId)
             putExtra(EXTRA_PROJECT_ID, projectId)
             putExtra(EXTRA_TASK_ID, prompt.taskId)
+            putExtra(EXTRA_BASE_URL, prompt.baseUrl)
         }
         return PendingIntent.getActivity(context, REQ_OPEN_APP, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }

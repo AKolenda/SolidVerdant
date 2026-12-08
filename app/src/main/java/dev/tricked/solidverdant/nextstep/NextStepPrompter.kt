@@ -115,9 +115,10 @@ class NextStepPrompter @Inject constructor(
      * calendar part, or the part has nothing left to decide. Throws [IOException] when the calendar
      * cannot be reached.
      */
-    suspend fun buildPrompt(stopped: StoppedEntry): NextStepPrompt? {
+    suspend fun buildPrompt(stopped: StoppedEntry, calendarUrl: String? = null): NextStepPrompt? {
         if (!settings.nextStepEnabled.first()) return null
-        val baseUrl = settings.shopCalendarUrl.first()
+        // A reopened prompt stays on the calendar it came from, even if the setting changed since.
+        val baseUrl = calendarUrl ?: settings.shopCalendarUrl.first()
         if (ShopCalendarClient.parseBaseUrl(baseUrl) == null) return null
         val part = client.findPart(baseUrl, stopped.projectId) ?: return null
         val taskName = stopped.taskId?.let { catalogDao.getTaskName(it) }
@@ -130,11 +131,11 @@ class NextStepPrompter @Inject constructor(
      * Asks again about a stop whose notification was opened. After process death the in-app queue
      * is empty, so the part is looked up again rather than leaving the tap with nothing to show.
      */
-    fun reask(entryId: String, projectId: String, taskId: String?) {
+    fun reask(entryId: String, projectId: String, taskId: String?, calendarUrl: String) {
         val stopped = StoppedEntry(entryId, projectId, taskId, System.currentTimeMillis())
         scope.launch {
             try {
-                deliverIfSameAccount { buildPrompt(stopped) }
+                deliverIfSameAccount { buildPrompt(stopped, calendarUrl) }
             } catch (e: IOException) {
                 Timber.d(e, "Shop calendar unreachable when reopening a prompt; looking the part up later")
                 NextStepLookupWorker.enqueue(context, stopped)
