@@ -46,7 +46,7 @@ class NextStepLookupWorker @AssistedInject constructor(
         if (System.currentTimeMillis() - stoppedAtMs > MAX_AGE_MS) return Result.success()
         val stopped = StoppedEntry(entryId, projectId, inputData.getString(KEY_TASK_ID), stoppedAtMs)
         return try {
-            prompter.deliverIfSameAccount { prompter.buildPrompt(stopped) }
+            prompter.deliverIfSameAccount { prompter.buildPrompt(stopped, inputData.getString(KEY_CALENDAR_URL)) }
             Result.success()
         } catch (e: IOException) {
             Timber.d(e, "Shop calendar lookup failed")
@@ -67,7 +67,10 @@ class NextStepLookupWorker @AssistedInject constructor(
             WorkManager.getInstance(context).cancelAllWorkByTag(TAG)
         }
 
-        fun enqueue(context: Context, stopped: StoppedEntry) {
+        private const val KEY_CALENDAR_URL = "calendar_url"
+
+        /** [calendarUrl] pins a reopened prompt to its calendar; null uses the setting at lookup time. */
+        fun enqueue(context: Context, stopped: StoppedEntry, calendarUrl: String? = null) {
             val request = OneTimeWorkRequestBuilder<NextStepLookupWorker>()
                 .addTag(TAG)
                 .setConstraints(CONNECTED)
@@ -78,6 +81,7 @@ class NextStepLookupWorker @AssistedInject constructor(
                         KEY_PROJECT_ID to stopped.projectId,
                         KEY_TASK_ID to stopped.taskId,
                         KEY_STOPPED_AT_MS to stopped.stoppedAtMs,
+                        KEY_CALENDAR_URL to calendarUrl,
                     ),
                 )
                 .build()

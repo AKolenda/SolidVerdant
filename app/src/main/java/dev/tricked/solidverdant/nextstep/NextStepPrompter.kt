@@ -138,7 +138,7 @@ class NextStepPrompter @Inject constructor(
                 deliverIfSameAccount { buildPrompt(stopped, calendarUrl) }
             } catch (e: IOException) {
                 Timber.d(e, "Shop calendar unreachable when reopening a prompt; looking the part up later")
-                NextStepLookupWorker.enqueue(context, stopped)
+                NextStepLookupWorker.enqueue(context, stopped, calendarUrl)
             }
         }
     }
