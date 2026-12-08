@@ -12,6 +12,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.tricked.solidverdant.BuildConfig
 import dev.tricked.solidverdant.data.local.SettingsDataStore
 import dev.tricked.solidverdant.nextstep.NextStepChoice
+import dev.tricked.solidverdant.nextstep.NextStepFailure
 import dev.tricked.solidverdant.nextstep.NextStepPrompt
 import dev.tricked.solidverdant.nextstep.NextStepPrompter
 import kotlinx.coroutines.flow.SharingStarted
@@ -31,6 +32,13 @@ class NextStepViewModel @Inject constructor(private val prompter: NextStepPrompt
     val prompt: StateFlow<NextStepPrompt?> = prompter.prompts
         .map { it.firstOrNull() }
         .stateIn(viewModelScope, SharingStarted.Eagerly, prompter.prompts.value.firstOrNull())
+
+    /** The oldest refused answer not yet acknowledged in the app. */
+    val failure: StateFlow<NextStepFailure?> = prompter.failures
+        .map { it.firstOrNull() }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, prompter.failures.value.firstOrNull())
+
+    fun dismissFailure(failure: NextStepFailure) = prompter.dismissFailure(failure)
 
     val enabled: StateFlow<Boolean> = settings.nextStepEnabled
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), false)

@@ -80,7 +80,13 @@ data class NextStepPrompt(
     val baseUrl: String,
     val part: CalendarPart,
     val choices: List<NextStepChoice>,
+    /** The stopped entry's project and task, so the question can be asked again from its notification. */
+    val projectId: String? = null,
+    val taskId: String? = null,
 )
+
+/** An answer the calendar did not take, kept for the app as well as the notification. */
+data class NextStepFailure(val partNumber: String, val reason: String?, val baseUrl: String)
 
 const val LABEL_MILLING = "MILLING"
 const val LABEL_OFC_SC = "OFC_SC"

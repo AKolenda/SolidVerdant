@@ -37,4 +37,6 @@
     <string name="next_step_cta_stage_done">%1$s を完了にする</string>
     <string name="next_step_stop_state_current">%1$s（現在の工程）</string>
     <string name="next_step_stop_state_later">%1$s（後の工程）</string>
+    <string name="next_step_ok">OK</string>
+    <string name="next_step_open_calendar">カレンダーを開く</string>
 </resources>

@@ -38,4 +38,6 @@
     <string name="next_step_cta_stage_done">Mark %1$s done</string>
     <string name="next_step_stop_state_current">%1$s, current stage</string>
     <string name="next_step_stop_state_later">%1$s, later</string>
+    <string name="next_step_ok">OK</string>
+    <string name="next_step_open_calendar">Open calendar</string>
 </resources>

@@ -6,6 +6,7 @@
 
 package dev.tricked.solidverdant.ui.nextstep
 
+import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -24,6 +25,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -56,6 +58,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -63,17 +66,20 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.tricked.solidverdant.R
 import dev.tricked.solidverdant.nextstep.NextStepChoice
+import dev.tricked.solidverdant.nextstep.NextStepFailure
 import dev.tricked.solidverdant.nextstep.NextStepPrompt
 import dev.tricked.solidverdant.nextstep.NextStepRoute
 import dev.tricked.solidverdant.nextstep.NextStepText
 import dev.tricked.solidverdant.nextstep.RouteStop
 import dev.tricked.solidverdant.nextstep.RouteStopState
+import dev.tricked.solidverdant.nextstep.ShopCalendarClient
 import dev.tricked.solidverdant.ui.theme.Dimens
 
 object NextStepTestTags {
     const val SHEET = "next_step_sheet"
     const val NOT_YET = "next_step_not_yet"
     const val SEND = "next_step_send"
+    const val FAILURE = "next_step_failure"
     const val SWITCH = "next_step_switch"
     const val URL_FIELD = "next_step_url"
 
@@ -102,6 +108,9 @@ fun NextStepHost(viewModel: NextStepViewModel = hiltViewModel()) {
             viewModel.setUiVisible(false)
         }
     }
+
+    val failure by viewModel.failure.collectAsStateWithLifecycle()
+    failure?.let { refused -> NextStepFailureDialog(refused, onDismiss = { viewModel.dismissFailure(refused) }) }
 
     val prompt by viewModel.prompt.collectAsStateWithLifecycle()
     val current = prompt ?: return
@@ -305,3 +314,35 @@ private fun RouteDot(state: RouteStopState, selected: Boolean) {
 
 /** How strongly the halo marks the current stop: visible, but quieter than the picked stop. */
 private const val CURRENT_HALO_ALPHA = 0.2f
+
+/** A refused answer, said in the app as well as in the notification. */
+@Composable
+private fun NextStepFailureDialog(failure: NextStepFailure, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val calendar = remember(failure.baseUrl) {
+        ShopCalendarClient.parseBaseUrl(failure.baseUrl)?.newBuilder()?.addPathSegment("calendar")?.build()?.toString()
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                if (failure.partNumber.isBlank()) {
+                    stringResource(R.string.next_step_failed_title_unnamed)
+                } else {
+                    stringResource(R.string.next_step_failed_title, failure.partNumber)
+                },
+            )
+        },
+        text = { Text(failure.reason?.takeIf { it.isNotBlank() } ?: stringResource(R.string.next_step_failed_text)) },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.next_step_ok)) } },
+        dismissButton = calendar?.let { url ->
+            {
+                TextButton(onClick = {
+                    onDismiss()
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }
+                }) { Text(stringResource(R.string.next_step_open_calendar)) }
+            }
+        },
+        modifier = Modifier.testTag(NextStepTestTags.FAILURE),
+    )
+}

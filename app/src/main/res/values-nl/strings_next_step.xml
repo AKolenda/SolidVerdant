@@ -37,4 +37,6 @@
     <string name="next_step_cta_stage_done">%1$s als klaar markeren</string>
     <string name="next_step_stop_state_current">%1$s, huidige stap</string>
     <string name="next_step_stop_state_later">%1$s, later</string>
+    <string name="next_step_ok">OK</string>
+    <string name="next_step_open_calendar">Planning openen</string>
 </resources>

@@ -33,6 +33,8 @@ import dev.tricked.solidverdant.data.local.AppThemeMode
 import dev.tricked.solidverdant.data.local.SettingsDataStore
 import dev.tricked.solidverdant.data.model.TimeEntry
 import dev.tricked.solidverdant.data.model.TimeEntryType
+import dev.tricked.solidverdant.nextstep.NextStepNotifications
+import dev.tricked.solidverdant.nextstep.NextStepPrompter
 import dev.tricked.solidverdant.reminder.ReminderWorker
 import dev.tricked.solidverdant.sync.SyncStatusReporter
 import dev.tricked.solidverdant.ui.auth.AuthState
@@ -69,6 +71,8 @@ open class MainActivity : ComponentActivity() {
     @Inject lateinit var settingsDataStore: SettingsDataStore
 
     @Inject lateinit var syncStatusReporter: SyncStatusReporter
+
+    @Inject lateinit var nextStepPrompter: NextStepPrompter
 
     protected val authViewModel: AuthViewModel by viewModels()
     private val trackingViewModel: TrackingViewModel by viewModels()
@@ -177,6 +181,14 @@ open class MainActivity : ComponentActivity() {
                 pendingReviewRoute = route
             }
             intent.removeExtra(ReminderWorker.EXTRA_OPEN_REVIEW_ROUTE)
+        }
+        if (intent?.action == NextStepNotifications.ACTION_OPEN_PROMPT) {
+            val entryId = intent.getStringExtra(NextStepNotifications.EXTRA_ENTRY_ID)
+            val projectId = intent.getStringExtra(NextStepNotifications.EXTRA_PROJECT_ID)
+            if (entryId != null && projectId != null) {
+                nextStepPrompter.reask(entryId, projectId, intent.getStringExtra(NextStepNotifications.EXTRA_TASK_ID))
+            }
+            intent.action = null
         }
         intent?.data?.let { uri ->
             handleDeepLink(uri)

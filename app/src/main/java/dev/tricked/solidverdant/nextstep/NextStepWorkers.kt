@@ -97,6 +97,7 @@ class NextStepApplyWorker @AssistedInject constructor(
     @Assisted private val appContext: Context,
     @Assisted params: WorkerParameters,
     private val client: ShopCalendarClient,
+    private val prompter: NextStepPrompter,
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
@@ -112,16 +113,22 @@ class NextStepApplyWorker @AssistedInject constructor(
         return when (val result = client.apply(baseUrl, eventId, itemId, change, key)) {
             ShopCalendarClient.ApplyResult.Done -> Result.success()
             ShopCalendarClient.ApplyResult.Retry -> if (runAttemptCount + 1 >= MAX_ATTEMPTS) {
-                NextStepNotifications.showFailure(appContext, partNumber, reason = null, baseUrl = baseUrl)
+                reportFailure(partNumber, reason = null, baseUrl = baseUrl)
                 Result.failure()
             } else {
                 Result.retry()
             }
             is ShopCalendarClient.ApplyResult.Refused -> {
-                NextStepNotifications.showFailure(appContext, partNumber, result.message, baseUrl)
+                reportFailure(partNumber, result.message, baseUrl)
                 Result.failure()
             }
         }
+    }
+
+    /** In the app and as a notification, so a refusal is seen even with notifications off. */
+    private fun reportFailure(partNumber: String, reason: String?, baseUrl: String) {
+        prompter.reportFailure(NextStepFailure(partNumber, reason, baseUrl))
+        NextStepNotifications.showFailure(appContext, partNumber, reason, baseUrl)
     }
 
     companion object {

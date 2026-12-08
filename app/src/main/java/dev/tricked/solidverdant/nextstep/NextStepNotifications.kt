@@ -34,6 +34,10 @@ object NextStepNotifications {
     private const val MAX_ACTIONS = 3
     private const val REQ_OPEN_APP = 30
     private const val REQ_OPEN_CALENDAR = 31
+    const val ACTION_OPEN_PROMPT = "dev.tricked.solidverdant.nextstep.OPEN_PROMPT"
+    const val EXTRA_ENTRY_ID = "next_step_entry_id"
+    const val EXTRA_PROJECT_ID = "next_step_project_id"
+    const val EXTRA_TASK_ID = "next_step_task_id"
 
     fun ensureChannel(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -53,7 +57,7 @@ object NextStepNotifications {
             .setSmallIcon(R.drawable.ic_timer)
             .setContentTitle(NextStepText.title(resources, part))
             .setContentText(NextStepText.jobLine(resources, part))
-            .setContentIntent(openAppIntent(context))
+            .setContentIntent(openPromptIntent(context, prompt) ?: openAppIntent(context))
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
@@ -138,6 +142,21 @@ object NextStepNotifications {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+    }
+
+    /** Opens the app on this prompt, asking again even if the process has died since it was posted. */
+    private fun openPromptIntent(context: Context, prompt: NextStepPrompt): PendingIntent? {
+        val projectId = prompt.projectId ?: return null
+        val intent = Intent(context, MainActivity::class.java).apply {
+            action = ACTION_OPEN_PROMPT
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            // Makes each prompt's PendingIntent distinct without a data URI the app reads as a deep link.
+            identifier = prompt.entryId
+            putExtra(EXTRA_ENTRY_ID, prompt.entryId)
+            putExtra(EXTRA_PROJECT_ID, projectId)
+            putExtra(EXTRA_TASK_ID, prompt.taskId)
+        }
+        return PendingIntent.getActivity(context, REQ_OPEN_APP, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
     private fun openAppIntent(context: Context): PendingIntent = PendingIntent.getActivity(

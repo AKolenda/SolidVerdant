@@ -46,6 +46,7 @@ class NextStepPrompter @Inject constructor(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _prompts = MutableStateFlow<List<NextStepPrompt>>(emptyList())
+    private val _failures = MutableStateFlow<List<NextStepFailure>>(emptyList())
     private val recentEntryIds = LinkedHashSet<String>()
 
     /** Bumped by sign-out, so a lookup still running when the account left is not delivered. */
@@ -58,6 +59,9 @@ class NextStepPrompter @Inject constructor(
      * off or the notification was missed; answering either way clears both.
      */
     val prompts: StateFlow<List<NextStepPrompt>> = _prompts.asStateFlow()
+
+    /** Answers the calendar refused, shown in the app so they are seen with notifications off too. */
+    val failures: StateFlow<List<NextStepFailure>> = _failures.asStateFlow()
 
     @Volatile
     var isUiVisible: Boolean = false
@@ -73,6 +77,7 @@ class NextStepPrompter @Inject constructor(
     private fun clearForSignOut() {
         accountGeneration++
         _prompts.value = emptyList()
+        _failures.value = emptyList()
         synchronized(recentEntryIds) { recentEntryIds.clear() }
         NextStepLookupWorker.cancelAll(context)
         NextStepNotifications.cancelAllPrompts(context)
@@ -118,7 +123,31 @@ class NextStepPrompter @Inject constructor(
         val taskName = stopped.taskId?.let { catalogDao.getTaskName(it) }
         val choices = NextStepRules.choicesFor(part, taskName)
         if (choices.isEmpty()) return null
-        return NextStepPrompt(stopped.entryId, baseUrl, part, choices)
+        return NextStepPrompt(stopped.entryId, baseUrl, part, choices, stopped.projectId, stopped.taskId)
+    }
+
+    /**
+     * Asks again about a stop whose notification was opened. After process death the in-app queue
+     * is empty, so the part is looked up again rather than leaving the tap with nothing to show.
+     */
+    fun reask(entryId: String, projectId: String, taskId: String?) {
+        val stopped = StoppedEntry(entryId, projectId, taskId, System.currentTimeMillis())
+        scope.launch {
+            try {
+                deliverIfSameAccount { buildPrompt(stopped) }
+            } catch (e: IOException) {
+                Timber.d(e, "Shop calendar unreachable when reopening a prompt; looking the part up later")
+                NextStepLookupWorker.enqueue(context, stopped)
+            }
+        }
+    }
+
+    fun reportFailure(failure: NextStepFailure) {
+        _failures.update { it + failure }
+    }
+
+    fun dismissFailure(failure: NextStepFailure) {
+        _failures.update { it - failure }
     }
 
     /** Builds a prompt and delivers it unless a sign-out happened while it was being built. */
