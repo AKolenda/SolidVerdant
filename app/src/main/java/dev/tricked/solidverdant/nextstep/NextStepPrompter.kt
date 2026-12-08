@@ -103,7 +103,8 @@ class NextStepPrompter @Inject constructor(
                 buildPrompt(stopped)
             } catch (e: IOException) {
                 Timber.d(e, "Shop calendar unreachable after a stop; looking the part up later")
-                NextStepLookupWorker.enqueue(context, stopped)
+                // Not for an account that signed out while this lookup ran.
+                if (generation == accountGeneration) NextStepLookupWorker.enqueue(context, stopped)
                 return@launch
             }
             if (generation == accountGeneration) prompt?.let(::deliver)
@@ -133,12 +134,13 @@ class NextStepPrompter @Inject constructor(
      */
     fun reask(entryId: String, projectId: String, taskId: String?, calendarUrl: String) {
         val stopped = StoppedEntry(entryId, projectId, taskId, System.currentTimeMillis())
+        val generation = accountGeneration
         scope.launch {
             try {
                 deliverIfSameAccount { buildPrompt(stopped, calendarUrl) }
             } catch (e: IOException) {
                 Timber.d(e, "Shop calendar unreachable when reopening a prompt; looking the part up later")
-                NextStepLookupWorker.enqueue(context, stopped, calendarUrl)
+                if (generation == accountGeneration) NextStepLookupWorker.enqueue(context, stopped, calendarUrl)
             }
         }
     }
