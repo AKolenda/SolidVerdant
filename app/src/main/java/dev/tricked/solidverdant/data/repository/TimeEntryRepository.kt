@@ -362,8 +362,9 @@ class TimeEntryRepository @Inject constructor(
         return existingActive ?: entry
     }
 
-    suspend fun stopEntry(entry: TimeEntry, userId: String) {
-        stopEntryInternal(entry, userId, editedEntry = null, editedTagIds = null)
+    /** [askNextStep] is false for Pause: the part is not done, so the shop calendar is not asked. */
+    suspend fun stopEntry(entry: TimeEntry, userId: String, askNextStep: Boolean = true) {
+        stopEntryInternal(entry, userId, editedEntry = null, editedTagIds = null, askNextStep = askNextStep)
     }
 
     /**
@@ -377,7 +378,13 @@ class TimeEntryRepository @Inject constructor(
         stopEntryInternal(entry, userId, editedEntry, tagIds)
     }
 
-    private suspend fun stopEntryInternal(entry: TimeEntry, userId: String, editedEntry: TimeEntry?, editedTagIds: List<String>?) {
+    private suspend fun stopEntryInternal(
+        entry: TimeEntry,
+        userId: String,
+        editedEntry: TimeEntry?,
+        editedTagIds: List<String>?,
+        askNextStep: Boolean = true,
+    ) {
         val now = clock.nowMs()
         val end = nowIso()
         val stoppedRow = database.withTransaction {
@@ -492,7 +499,7 @@ class TimeEntryRepository @Inject constructor(
             stopped
         }
         // After the commit, so the "what's next" prompt never asks about a stop that rolled back.
-        stoppedRow?.let { StoppedEntries.publish(it.toModel(emptyList())) }
+        if (askNextStep) stoppedRow?.let { StoppedEntries.publish(it.toModel(emptyList())) }
     }
 
     /**

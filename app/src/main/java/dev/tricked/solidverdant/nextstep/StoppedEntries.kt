@@ -17,6 +17,7 @@ data class StoppedEntry(val entryId: String, val projectId: String, val taskId: 
  * `TimeEntryRepository`, which publishes after its Room commit; the Quick Settings tile and the
  * tracking notification stop on the server directly and publish once it answers. The sync upload
  * of a queued stop does not publish, so a stop made offline is asked about once, not again later.
+ * Pause ends the entry too but never asks; Stop from the paused state asks instead.
  *
  * It is a process-wide hook rather than an injected collaborator because those stops also run in
  * receivers and services started without any UI. [NextStepPrompter] installs the listener from
@@ -29,7 +30,15 @@ object StoppedEntries {
 
     fun publish(entry: TimeEntry, nowMs: Long = System.currentTimeMillis()) {
         if (entry.type != TimeEntryType.WORK) return
-        val projectId = entry.projectId?.takeIf { it.isNotBlank() } ?: return
-        listener?.invoke(StoppedEntry(entry.id, projectId, entry.taskId?.takeIf { it.isNotBlank() }, nowMs))
+        publish(entry.id, entry.projectId, entry.taskId, nowMs)
+    }
+
+    /**
+     * For Stop from a paused timer: Pause already ended the entry without asking, so the stop
+     * reports the part the timer was on. [stopId] only has to be unique for that stop.
+     */
+    fun publish(stopId: String, projectId: String?, taskId: String?, nowMs: Long = System.currentTimeMillis()) {
+        val project = projectId?.takeIf { it.isNotBlank() } ?: return
+        listener?.invoke(StoppedEntry(stopId, project, taskId?.takeIf { it.isNotBlank() }, nowMs))
     }
 }

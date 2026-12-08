@@ -74,8 +74,15 @@ sealed interface NextStepChoice {
 }
 
 /** The question asked after a stop, with the likeliest answer first. */
-data class NextStepPrompt(val entryId: String, val part: CalendarPart, val choices: List<NextStepChoice>)
+data class NextStepPrompt(
+    val entryId: String,
+    /** The calendar the part was found on; the answer goes there even if the setting changes. */
+    val baseUrl: String,
+    val part: CalendarPart,
+    val choices: List<NextStepChoice>,
+)
 
 const val LABEL_MILLING = "MILLING"
 const val LABEL_OFC_SC = "OFC_SC"
 const val LABEL_COMPLETED = "COMPLETED"
+const val LABEL_SHIPPING = "SHIPPING"

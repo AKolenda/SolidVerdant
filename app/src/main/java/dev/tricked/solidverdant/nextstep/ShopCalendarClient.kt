@@ -10,6 +10,7 @@ import dev.tricked.solidverdant.BuildConfig
 import dev.tricked.solidverdant.di.createLoggingInterceptor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -141,8 +142,13 @@ class ShopCalendarClient internal constructor(private val json: Json, private va
         val request = Request.Builder().url(url).get().header("User-Agent", USER_AGENT).build()
         http.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("Shop calendar answered ${response.code}")
-            return json.parseToJsonElement(response.body.string()).asObject()
-                ?: throw IOException("Shop calendar answered with something other than an object")
+            // A login page or a proxy's error page arrives as 200 HTML: treat it as unreachable.
+            val parsed = try {
+                json.parseToJsonElement(response.body.string())
+            } catch (e: SerializationException) {
+                throw IOException("Shop calendar answered with something other than JSON", e)
+            }
+            return parsed.asObject() ?: throw IOException("Shop calendar answered with something other than an object")
         }
     }
 

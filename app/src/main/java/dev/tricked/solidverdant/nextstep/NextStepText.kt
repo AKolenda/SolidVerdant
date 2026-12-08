@@ -37,6 +37,34 @@ object NextStepText {
                 ?: resources.getString(R.string.next_step_stage_done_last, stage(resources, choice.current))
     }
 
+    /** The name under a stop on the route map. */
+    fun stop(resources: Resources, label: RouteStopLabel): String = when (label) {
+        is RouteStopLabel.Stage -> stage(resources, label.stage)
+        RouteStopLabel.Turning -> resources.getString(R.string.next_step_stage_turning)
+        RouteStopLabel.Milling -> resources.getString(R.string.next_step_stage_milling)
+        RouteStopLabel.Production -> resources.getString(R.string.next_step_stage_production)
+        is RouteStopLabel.Outside -> label.processName ?: resources.getString(R.string.next_step_stage_outside)
+        RouteStopLabel.Done -> resources.getString(R.string.next_step_stop_done)
+    }
+
+    /** The send button for the picked stop, saying what will happen to the part. */
+    fun send(resources: Resources, part: CalendarPart, choice: NextStepChoice): String = when (choice) {
+        NextStepChoice.TurningDone ->
+            resources.getString(R.string.next_step_cta_send_to, resources.getString(R.string.next_step_stage_milling))
+        is NextStepChoice.SendOut ->
+            choice.processName
+                ?.let { resources.getString(R.string.next_step_cta_send_out_to, it) }
+                ?: resources.getString(R.string.next_step_cta_send_out)
+        NextStepChoice.PartComplete ->
+            part.partNumber.takeIf { it.isNotBlank() }
+                ?.let { resources.getString(R.string.next_step_cta_complete, it) }
+                ?: resources.getString(R.string.next_step_cta_complete_unnamed)
+        is NextStepChoice.StageDone ->
+            choice.next
+                ?.let { resources.getString(R.string.next_step_cta_send_to, stage(resources, it)) }
+                ?: resources.getString(R.string.next_step_cta_stage_done, stage(resources, choice.current))
+    }
+
     /** A stage's own name when the route gave it one, otherwise its kind of work. */
     fun stage(resources: Resources, stage: PartStage): String = stage.name ?: when (stage.type) {
         "turning" -> resources.getString(R.string.next_step_stage_turning)

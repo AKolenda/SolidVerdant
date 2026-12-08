@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import java.io.IOException
@@ -29,7 +30,7 @@ private const val RECENT_ENTRY_LIMIT = 32
 /**
  * Asks, after a timer on a shop calendar part stops, what happens to the part next.
  *
- * With the app on screen the question is the in-app sheet ([prompt]); otherwise, as after a stop
+ * With the app on screen the question is the in-app sheet ([prompts]); otherwise, as after a stop
  * from the tile or the notification, it is a notification with the choices as actions. Looking the
  * part up needs the calendar, so a stop made offline or in the background is looked up by
  * [NextStepLookupWorker] once the network is there. An answer is sent by [NextStepApplyWorker],
@@ -45,11 +46,15 @@ class NextStepPrompter @Inject constructor(
     private val client: ShopCalendarClient,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val _prompt = MutableStateFlow<NextStepPrompt?>(null)
+    private val _prompts = MutableStateFlow<List<NextStepPrompt>>(emptyList())
     private val recentEntryIds = LinkedHashSet<String>()
 
-    /** The question the app shows as a sheet, or null when there is none. */
-    val prompt: StateFlow<NextStepPrompt?> = _prompt.asStateFlow()
+    /**
+     * Questions not answered yet, oldest first. The app shows the first as the sheet. A prompt also
+     * posted as a notification stays here, so it is still asked in the app when notifications are
+     * off or the notification was missed; answering either way clears both.
+     */
+    val prompts: StateFlow<List<NextStepPrompt>> = _prompts.asStateFlow()
 
     @Volatile
     var isUiVisible: Boolean = false
@@ -99,35 +104,43 @@ class NextStepPrompter @Inject constructor(
         val taskName = stopped.taskId?.let { catalogDao.getTaskName(it) }
         val choices = NextStepRules.choicesFor(part, taskName)
         if (choices.isEmpty()) return null
-        return NextStepPrompt(stopped.entryId, part, choices)
+        return NextStepPrompt(stopped.entryId, baseUrl, part, choices)
     }
 
-    /** Shows [prompt] as the sheet while the app is on screen, otherwise as a notification. */
+    /** Queues [prompt] for the app, and posts it as a notification while the app is away. */
     fun deliver(prompt: NextStepPrompt) {
-        if (isUiVisible) {
-            _prompt.value = prompt
-        } else {
-            NextStepNotifications.showPrompt(context, prompt)
-        }
+        _prompts.update { queued -> if (queued.any { it.entryId == prompt.entryId }) queued else queued + prompt }
+        if (!isUiVisible) NextStepNotifications.showPrompt(context, prompt)
     }
 
+    /** Sends [choice] once: a repeated or stale tap on an answered prompt sends nothing. */
     fun choose(prompt: NextStepPrompt, choice: NextStepChoice) {
-        _prompt.compareAndSet(prompt, null)
-        scope.launch {
-            NextStepApplyWorker.enqueue(
-                context = context,
-                baseUrl = settings.shopCalendarUrl.first(),
-                eventId = prompt.part.eventId,
-                itemId = prompt.part.itemId,
-                partNumber = prompt.part.partNumber,
-                change = choice.change,
-                idempotencyKey = newIdempotencyKey(),
-            )
-        }
+        if (!claim(prompt.entryId)) return
+        NextStepApplyWorker.enqueue(
+            context = context,
+            // The calendar the part was found on, even if the setting has changed since.
+            baseUrl = prompt.baseUrl,
+            eventId = prompt.part.eventId,
+            itemId = prompt.part.itemId,
+            partNumber = prompt.part.partNumber,
+            change = choice.change,
+            idempotencyKey = newIdempotencyKey(),
+        )
     }
 
     fun dismiss(prompt: NextStepPrompt) {
-        _prompt.compareAndSet(prompt, null)
+        claim(prompt.entryId)
+    }
+
+    /** Takes the prompt for [entryId] off the queue and its notification; false when already gone. */
+    fun claim(entryId: String): Boolean {
+        var claimed = false
+        _prompts.update { queued ->
+            claimed = queued.any { it.entryId == entryId }
+            queued.filterNot { it.entryId == entryId }
+        }
+        NextStepNotifications.cancelPrompt(context, entryId)
+        return claimed
     }
 
     companion object {

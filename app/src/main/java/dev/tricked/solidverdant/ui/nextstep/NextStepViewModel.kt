@@ -16,6 +16,7 @@ import dev.tricked.solidverdant.nextstep.NextStepPrompt
 import dev.tricked.solidverdant.nextstep.NextStepPrompter
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -26,7 +27,10 @@ private const val STOP_TIMEOUT_MS = 5_000L
 class NextStepViewModel @Inject constructor(private val prompter: NextStepPrompter, private val settings: SettingsDataStore) :
     ViewModel() {
 
-    val prompt: StateFlow<NextStepPrompt?> = prompter.prompt
+    /** The oldest unanswered question; the next one shows once it is answered or set aside. */
+    val prompt: StateFlow<NextStepPrompt?> = prompter.prompts
+        .map { it.firstOrNull() }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, prompter.prompts.value.firstOrNull())
 
     val enabled: StateFlow<Boolean> = settings.nextStepEnabled
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), false)

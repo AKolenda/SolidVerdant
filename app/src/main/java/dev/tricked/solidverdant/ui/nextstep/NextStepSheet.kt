@@ -7,33 +7,53 @@
 package dev.tricked.solidverdant.ui.nextstep
 
 import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -42,14 +62,20 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.tricked.solidverdant.R
 import dev.tricked.solidverdant.nextstep.NextStepChoice
 import dev.tricked.solidverdant.nextstep.NextStepPrompt
+import dev.tricked.solidverdant.nextstep.NextStepRoute
 import dev.tricked.solidverdant.nextstep.NextStepText
+import dev.tricked.solidverdant.nextstep.RouteStop
+import dev.tricked.solidverdant.nextstep.RouteStopState
 import dev.tricked.solidverdant.ui.theme.Dimens
 
 object NextStepTestTags {
     const val SHEET = "next_step_sheet"
     const val NOT_YET = "next_step_not_yet"
+    const val SEND = "next_step_send"
     const val SWITCH = "next_step_switch"
     const val URL_FIELD = "next_step_url"
+
+    /** The route stop for `prompt.choices[index]`. */
     fun choice(index: Int) = "next_step_choice_$index"
 }
 
@@ -103,13 +129,21 @@ fun NextStepSheet(prompt: NextStepPrompt, onChoose: (NextStepChoice) -> Unit, on
     }
 }
 
-/** The sheet's body: the part, one button per choice with the likeliest first, and "Not yet". */
+/** At most this many stops fit across a phone; later stops past it are left off the map. */
+private const val MAX_ROUTE_STOPS = 5
+
+/**
+ * The sheet's body: the part's route with where it is now and where it can go, the likeliest stop
+ * already picked, one button that says what will happen, and "Not yet".
+ */
 @Composable
 fun NextStepSheetContent(prompt: NextStepPrompt, onChoose: (NextStepChoice) -> Unit, onDismiss: () -> Unit) {
     val resources = LocalResources.current
     val title = remember(prompt) { NextStepText.title(resources, prompt.part) }
     val jobLine = remember(prompt) { NextStepText.jobLine(resources, prompt.part) }
-    val labels = remember(prompt) { prompt.choices.map { NextStepText.choice(resources, it) } }
+    val stops = remember(prompt) { NextStepRoute.stops(prompt).take(MAX_ROUTE_STOPS) }
+    var selected by remember(prompt) { mutableStateOf(prompt.choices.first()) }
+    val sendLabel = remember(prompt, selected) { NextStepText.send(resources, prompt.part, selected) }
 
     Column(
         modifier = Modifier
@@ -134,16 +168,20 @@ fun NextStepSheetContent(prompt: NextStepPrompt, onChoose: (NextStepChoice) -> U
                 )
             }
         }
-        prompt.choices.forEachIndexed { index, choice ->
-            val modifier = Modifier
+        RouteMap(
+            stops = stops,
+            choices = prompt.choices,
+            selected = selected,
+            onSelect = { selected = it },
+        )
+        Button(
+            onClick = { onChoose(selected) },
+            modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = Dimens.MinTouchTarget)
-                .testTag(NextStepTestTags.choice(index))
-            if (index == 0) {
-                Button(onClick = { onChoose(choice) }, modifier = modifier) { Text(labels[index]) }
-            } else {
-                OutlinedButton(onClick = { onChoose(choice) }, modifier = modifier) { Text(labels[index]) }
-            }
+                .testTag(NextStepTestTags.SEND),
+        ) {
+            Text(sendLabel)
         }
         TextButton(
             onClick = onDismiss,
@@ -156,3 +194,107 @@ fun NextStepSheetContent(prompt: NextStepPrompt, onChoose: (NextStepChoice) -> U
         }
     }
 }
+
+@Composable
+private fun RouteMap(stops: List<RouteStop>, choices: List<NextStepChoice>, selected: NextStepChoice, onSelect: (NextStepChoice) -> Unit) {
+    val lineColor = MaterialTheme.colorScheme.outlineVariant
+    Row(modifier = Modifier.fillMaxWidth().selectableGroup()) {
+        stops.forEachIndexed { index, stop ->
+            val name = NextStepText.stop(LocalResources.current, stop.label)
+            val choice = stop.choice
+            val isSelected = choice != null && choice == selected
+            val stopModifier = if (choice != null) {
+                Modifier
+                    .selectable(selected = isSelected, role = Role.RadioButton, onClick = { onSelect(choice) })
+                    .testTag(NextStepTestTags.choice(choices.indexOf(choice)))
+            } else {
+                val description = stringResource(
+                    if (stop.state ==
+                        RouteStopState.CURRENT
+                    ) {
+                        R.string.next_step_stop_state_current
+                    } else {
+                        R.string.next_step_stop_state_later
+                    },
+                    name,
+                )
+                Modifier.clearAndSetSemantics { contentDescription = description }
+            }
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(Dimens.Space4),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = Dimens.MinTouchTarget)
+                    .then(stopModifier)
+                    .padding(vertical = Dimens.Space4),
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(Dimens.IconMedium)
+                        // The rail joining this stop to its neighbours, behind the dot.
+                        .drawBehind {
+                            val y = size.height / 2
+                            val stroke = Dimens.Space2.toPx()
+                            if (index > 0) drawLine(lineColor, Offset(0f, y), Offset(size.width / 2, y), stroke)
+                            if (index < stops.lastIndex) drawLine(lineColor, Offset(size.width / 2, y), Offset(size.width, y), stroke)
+                        },
+                ) {
+                    RouteDot(state = stop.state, selected = isSelected)
+                }
+                Text(
+                    text = name,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (stop.state == RouteStopState.LATER) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                    fontWeight = if (isSelected || stop.state == RouteStopState.CURRENT) FontWeight.SemiBold else null,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (stop.state == RouteStopState.CURRENT) {
+                    Text(
+                        text = stringResource(R.string.next_step_now),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Ringed for where the part is, filled for the picked stop, outlined for the rest. */
+@Composable
+private fun RouteDot(state: RouteStopState, selected: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val (fill, ring) = when {
+        selected -> colors.primary to colors.primary
+        state == RouteStopState.CURRENT -> colors.surface to colors.primary
+        state == RouteStopState.CHOICE -> colors.surface to colors.primary
+        else -> colors.surface to colors.outlineVariant
+    }
+    Box(
+        modifier = Modifier
+            .size(Dimens.IconMedium)
+            .then(
+                if (state == RouteStopState.CURRENT) {
+                    Modifier.border(Dimens.Space4, colors.primary.copy(alpha = CURRENT_HALO_ALPHA), CircleShape)
+                } else {
+                    Modifier
+                },
+            )
+            .padding(if (state == RouteStopState.CURRENT) Dimens.Space4 else Dimens.Space1)
+            .clip(CircleShape)
+            .background(fill)
+            .border(Dimens.Space2, ring, CircleShape),
+    )
+}
+
+/** How strongly the halo marks the current stop: visible, but quieter than the picked stop. */
+private const val CURRENT_HALO_ALPHA = 0.2f

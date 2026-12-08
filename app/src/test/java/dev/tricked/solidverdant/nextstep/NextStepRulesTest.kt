@@ -68,6 +68,8 @@ class NextStepRulesTest {
     fun `completed or shipping parts ask nothing`() {
         assertTrue(NextStepRules.choicesFor(part(labels = setOf(LABEL_COMPLETED)), null).isEmpty())
         assertTrue(NextStepRules.choicesFor(part(isShipping = true), null).isEmpty())
+        // The job read marks shipping with a label, not a field.
+        assertTrue(NextStepRules.choicesFor(part(labels = setOf(LABEL_SHIPPING)), null).isEmpty())
     }
 
     @Test
@@ -115,5 +117,43 @@ class NextStepRulesTest {
 
         assertEquals(null, choice.next)
         assertEquals(NextStepChange.CompleteStage(0, null, "production"), choice.change)
+    }
+
+    @Test
+    fun `the route map shows where the part is and where it can go, in shop order`() {
+        val choices = NextStepRules.choicesFor(part(nextOutsideProcess = "Phosphate"), "Milling - Running")
+
+        val stops = NextStepRoute.stops(NextStepPrompt("e", "https://erp.example.test", part(), choices))
+
+        assertEquals(
+            listOf(
+                RouteStop(RouteStopLabel.Turning, RouteStopState.CURRENT),
+                RouteStop(RouteStopLabel.Milling, RouteStopState.CHOICE, NextStepChoice.TurningDone),
+                RouteStop(RouteStopLabel.Outside("Phosphate"), RouteStopState.CHOICE, NextStepChoice.SendOut("Phosphate")),
+                RouteStop(RouteStopLabel.Done, RouteStopState.CHOICE, NextStepChoice.PartComplete),
+            ),
+            stops,
+        )
+    }
+
+    @Test
+    fun `a staged part's map runs from its current stage, with only the next one pickable`() {
+        val stages = listOf(
+            PartStage("s1", "turning", null),
+            PartStage("s2", "milling", null),
+            PartStage("s3", "external", "Phosphate"),
+            PartStage("s4", "delivery", null),
+        )
+        val staged = part(stages = stages, stageCompleted = listOf(true, false))
+        val choices = NextStepRules.choicesFor(staged, null)
+
+        val stops = NextStepRoute.stops(NextStepPrompt("e", "https://erp.example.test", staged, choices))
+
+        assertEquals(
+            listOf(RouteStopState.CURRENT, RouteStopState.CHOICE, RouteStopState.LATER),
+            stops.map { it.state },
+        )
+        assertEquals(RouteStopLabel.Stage(stages[2]), stops[1].label)
+        assertEquals(choices.single(), stops[1].choice)
     }
 }

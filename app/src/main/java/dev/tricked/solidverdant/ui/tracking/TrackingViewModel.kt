@@ -34,6 +34,7 @@ import dev.tricked.solidverdant.domain.time.isRunningTimeEntry
 import dev.tricked.solidverdant.domain.time.parseTimeEntryInstant
 import dev.tricked.solidverdant.domain.time.timeEntryLocalDaySlices
 import dev.tricked.solidverdant.domain.time.timeEntryOverlapsLocalDateRange
+import dev.tricked.solidverdant.nextstep.StoppedEntries
 import dev.tricked.solidverdant.service.TimeTrackingNotificationService
 import dev.tricked.solidverdant.sync.SyncTrigger
 import dev.tricked.solidverdant.util.Clock
@@ -1580,6 +1581,8 @@ class TrackingViewModel @Inject constructor(
         // If paused, the entry is already stopped - just clear the paused state
         if (currentEntry == null && _uiState.value.isPaused) {
             val currentState = _uiState.value
+            // Pause did not ask about the shop calendar part; this Stop does.
+            StoppedEntries.publish("paused:${System.currentTimeMillis()}", currentState.editingProjectId, currentState.editingTaskId)
             _uiState.value = currentState.copy(
                 isPaused = false,
                 editingDescription = if (shouldClearDescriptionAfterStop()) "" else currentState.editingDescription,
@@ -1680,7 +1683,7 @@ class TrackingViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 // Optimistic local stop + outbox enqueue; keep editing state for resume.
-                timeEntryRepository.stopEntry(currentEntry, currentEntry.userId)
+                timeEntryRepository.stopEntry(currentEntry, currentEntry.userId, askNextStep = false)
                 syncTrigger.requestSync()
 
                 _uiState.value = _uiState.value.copy(

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- What happens to a shop calendar part after its timer stops -->
-    <string name="next_step_title">What\'s next for %1$s?</string>
-    <string name="next_step_title_unnamed">What\'s next for this part?</string>
+    <string name="next_step_title">Where does %1$s go?</string>
+    <string name="next_step_title_unnamed">Where does this part go?</string>
     <string name="next_step_po">PO %1$s</string>
     <string name="next_step_turning_done">Turning done → milling</string>
     <string name="next_step_send_out_to">Off to %1$s</string>
@@ -28,4 +28,14 @@
     <string name="next_step_calendar_address">Calendar address</string>
     <string name="next_step_calendar_address_missing">Enter the NovaPro ERP address</string>
     <string name="next_step_calendar_address_invalid">Enter an address that starts with https://</string>
+    <string name="next_step_now">now</string>
+    <string name="next_step_stop_done">Done</string>
+    <string name="next_step_cta_send_to">Send to %1$s</string>
+    <string name="next_step_cta_send_out_to">Send out to %1$s</string>
+    <string name="next_step_cta_send_out">Send out (OFC/SC)</string>
+    <string name="next_step_cta_complete">Mark %1$s complete</string>
+    <string name="next_step_cta_complete_unnamed">Mark the part complete</string>
+    <string name="next_step_cta_stage_done">Mark %1$s done</string>
+    <string name="next_step_stop_state_current">%1$s, current stage</string>
+    <string name="next_step_stop_state_later">%1$s, later</string>
 </resources>

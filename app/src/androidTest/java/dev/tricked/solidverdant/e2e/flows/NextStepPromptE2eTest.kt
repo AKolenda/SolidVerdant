@@ -109,6 +109,7 @@ class NextStepPromptE2eTest {
         TrackRobot(e2e.composeRule).tapStop()
         e2e.composeRule.waitUntilAtLeastOneExists(hasTestTag(NextStepTestTags.choice(1)), WAIT_MS)
         e2e.composeRule.onNodeWithTag(NextStepTestTags.choice(1), useUnmergedTree = true).performClick()
+        e2e.composeRule.onNodeWithTag(NextStepTestTags.SEND, useUnmergedTree = true).performClick()
 
         releaseApplyWork()
         val write = awaitWrite()

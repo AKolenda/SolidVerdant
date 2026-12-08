@@ -10,54 +10,45 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import dagger.hilt.android.AndroidEntryPoint
-import dev.tricked.solidverdant.data.local.SettingsDataStore
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import javax.inject.Inject
 
-/** Sends the choice tapped on the prompt notification, then clears the prompt. */
+/** Sends the choice tapped on a prompt notification, then clears that prompt everywhere. */
 @AndroidEntryPoint
 class NextStepActionReceiver : BroadcastReceiver() {
 
     @Inject
-    lateinit var settingsDataStore: SettingsDataStore
-
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    lateinit var prompter: NextStepPrompter
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != ACTION_CHOOSE) return
+        val entryId = intent.getStringExtra(EXTRA_ENTRY_ID) ?: return
+        // Clears the notification and the in-app copy. Not gated on the result: after a process
+        // restart the in-app queue is empty, but the tapped answer still has to be sent.
+        prompter.claim(entryId)
+        val baseUrl = intent.getStringExtra(EXTRA_BASE_URL)
         val eventId = intent.getLongExtra(EXTRA_EVENT_ID, -1L)
         val itemId = intent.getLongExtra(EXTRA_ITEM_ID, -1L)
         val key = intent.getStringExtra(EXTRA_IDEMPOTENCY_KEY)
         val change = intent.getStringExtra(EXTRA_CHANGE)
             ?.let { runCatching { Json.decodeFromString(NextStepChange.serializer(), it) }.getOrNull() }
-        NextStepNotifications.cancelPrompt(context)
-        if (eventId < 0 || itemId < 0 || key == null || change == null) return
+        if (baseUrl == null || eventId < 0 || itemId < 0 || key == null || change == null) return
 
-        val pendingResult = goAsync()
-        scope.launch {
-            try {
-                NextStepApplyWorker.enqueue(
-                    context = context,
-                    baseUrl = settingsDataStore.shopCalendarUrl.first(),
-                    eventId = eventId,
-                    itemId = itemId,
-                    partNumber = intent.getStringExtra(EXTRA_PART_NUMBER).orEmpty(),
-                    change = change,
-                    idempotencyKey = key,
-                )
-            } finally {
-                pendingResult.finish()
-            }
-        }
+        NextStepApplyWorker.enqueue(
+            context = context,
+            baseUrl = baseUrl,
+            eventId = eventId,
+            itemId = itemId,
+            partNumber = intent.getStringExtra(EXTRA_PART_NUMBER).orEmpty(),
+            change = change,
+            idempotencyKey = key,
+        )
     }
 
     companion object {
         const val ACTION_CHOOSE = "dev.tricked.solidverdant.nextstep.CHOOSE"
+        const val EXTRA_ENTRY_ID = "entry_id"
+        const val EXTRA_BASE_URL = "base_url"
         const val EXTRA_EVENT_ID = "event_id"
         const val EXTRA_ITEM_ID = "item_id"
         const val EXTRA_PART_NUMBER = "part_number"

@@ -26,12 +26,15 @@ import timber.log.Timber
  */
 object NextStepNotifications {
     private const val CHANNEL_ID = "next_step"
-    const val PROMPT_NOTIFICATION_ID = 3001
     private const val FAILURE_NOTIFICATION_ID = 3002
+    private const val PROMPT_ID_BASE = 10_000
+    private const val PROMPT_ID_SPAN = 0xFFFF
     private const val MAX_ACTIONS = 3
     private const val REQ_OPEN_APP = 30
     private const val REQ_OPEN_CALENDAR = 31
-    private const val REQ_CHOICE_BASE = 40
+
+    /** One notification per stopped entry, so a second stop never replaces the first question. */
+    fun promptNotificationId(entryId: String): Int = PROMPT_ID_BASE + (entryId.hashCode() and PROMPT_ID_SPAN)
 
     fun ensureChannel(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -63,14 +66,16 @@ object NextStepNotifications {
                     .setContentTitle(resources.getString(R.string.next_step_title_unnamed))
                     .build(),
             )
+        val notificationId = promptNotificationId(prompt.entryId)
         prompt.choices.take(MAX_ACTIONS).forEachIndexed { index, choice ->
             builder.addAction(
                 R.drawable.ic_timer,
                 NextStepText.choice(resources, choice),
-                choiceIntent(context, part, choice, REQ_CHOICE_BASE + index),
+                // Distinct per prompt and choice, so posting one prompt never rewrites another's actions.
+                choiceIntent(context, prompt, choice, requestCode = notificationId * MAX_ACTIONS + index),
             )
         }
-        notify(context, PROMPT_NOTIFICATION_ID, builder)
+        notify(context, notificationId, builder)
     }
 
     fun showFailure(context: Context, partNumber: String, reason: String?, baseUrl: String) {
@@ -93,8 +98,8 @@ object NextStepNotifications {
         notify(context, FAILURE_NOTIFICATION_ID, builder)
     }
 
-    fun cancelPrompt(context: Context) {
-        NotificationManagerCompat.from(context).cancel(PROMPT_NOTIFICATION_ID)
+    fun cancelPrompt(context: Context, entryId: String) {
+        NotificationManagerCompat.from(context).cancel(promptNotificationId(entryId))
     }
 
     private fun notify(context: Context, id: Int, builder: NotificationCompat.Builder) {
@@ -105,9 +110,12 @@ object NextStepNotifications {
         }
     }
 
-    private fun choiceIntent(context: Context, part: CalendarPart, choice: NextStepChoice, requestCode: Int): PendingIntent {
+    private fun choiceIntent(context: Context, prompt: NextStepPrompt, choice: NextStepChoice, requestCode: Int): PendingIntent {
+        val part = prompt.part
         val intent = Intent(context, NextStepActionReceiver::class.java).apply {
             action = NextStepActionReceiver.ACTION_CHOOSE
+            putExtra(NextStepActionReceiver.EXTRA_ENTRY_ID, prompt.entryId)
+            putExtra(NextStepActionReceiver.EXTRA_BASE_URL, prompt.baseUrl)
             putExtra(NextStepActionReceiver.EXTRA_EVENT_ID, part.eventId)
             putExtra(NextStepActionReceiver.EXTRA_ITEM_ID, part.itemId)
             putExtra(NextStepActionReceiver.EXTRA_PART_NUMBER, part.partNumber)

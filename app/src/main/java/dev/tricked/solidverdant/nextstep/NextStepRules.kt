@@ -24,7 +24,7 @@ object NextStepRules {
     private val SHOP_STAGES = setOf("turning", "milling", "production")
 
     fun choicesFor(part: CalendarPart, taskName: String?): List<NextStepChoice> {
-        if (LABEL_COMPLETED in part.labels || part.isShipping) return emptyList()
+        if (LABEL_COMPLETED in part.labels || LABEL_SHIPPING in part.labels || part.isShipping) return emptyList()
         val choices = if (part.stages.isNotEmpty()) stagedChoices(part) else labelChoices(part)
         return recommendedFirst(choices, taskName)
     }

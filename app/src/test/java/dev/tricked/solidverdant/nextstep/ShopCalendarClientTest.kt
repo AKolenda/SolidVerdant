@@ -117,6 +117,13 @@ class ShopCalendarClientTest {
         client.findPart(baseUrl, projectId)
     }
 
+    @Test(expected = IOException::class)
+    fun `a login page answered with 200 is unreachable, not a crash`() = runTest {
+        server.enqueue(MockResponse().setBody("<!doctype html><title>Sign in</title>"))
+
+        client.findPart(baseUrl, projectId)
+    }
+
     @Test
     fun `a label change is the narrow status write, with the calendar's origin and one key`() = runTest {
         server.enqueue(MockResponse().setBody("""{"labels":[],"changed":true}"""))
