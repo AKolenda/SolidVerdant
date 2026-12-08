@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- What happens to a shop calendar part after its timer stops -->
+    <string name="next_step_title">What\'s next for %1$s?</string>
+    <string name="next_step_title_unnamed">What\'s next for this part?</string>
+    <string name="next_step_po">PO %1$s</string>
+    <string name="next_step_turning_done">Turning done → milling</string>
+    <string name="next_step_send_out_to">Off to %1$s</string>
+    <string name="next_step_send_out">Ready to go out (OFC/SC)</string>
+    <string name="next_step_part_complete">Part complete</string>
+    <string name="next_step_stage_done_next">%1$s done → %2$s</string>
+    <string name="next_step_stage_done_last">%1$s done</string>
+    <string name="next_step_stage_turning">Turning</string>
+    <string name="next_step_stage_milling">Milling</string>
+    <string name="next_step_stage_production">Production</string>
+    <string name="next_step_stage_outside">Outside work</string>
+    <string name="next_step_stage_delivery">Delivery</string>
+    <string name="next_step_stage_other">Next step</string>
+    <string name="next_step_not_yet">Not yet</string>
+    <string name="next_step_sending">Updating %1$s on the calendar</string>
+    <string name="next_step_channel_name">Shop calendar</string>
+    <string name="next_step_channel_description">Asks what happens to a part after its timer stops</string>
+    <string name="next_step_failed_title">Couldn\'t update %1$s on the calendar</string>
+    <string name="next_step_failed_title_unnamed">Couldn\'t update the calendar</string>
+    <string name="next_step_failed_text">The calendar didn\'t take the change. Check the part on the calendar.</string>
+    <string name="next_step_setting">Ask what\'s next when I stop</string>
+    <string name="next_step_setting_description">After a timer on a shop calendar part stops, pick whether it goes to milling, out for OFC/SC, or is complete</string>
+    <string name="next_step_calendar_address">Calendar address</string>
+    <string name="next_step_calendar_address_missing">Enter the NovaPro ERP address</string>
+    <string name="next_step_calendar_address_invalid">Enter an address that starts with https://</string>
+</resources>

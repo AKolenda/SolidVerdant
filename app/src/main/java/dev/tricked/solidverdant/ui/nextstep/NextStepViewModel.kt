@@ -1,0 +1,50 @@
+/*
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ */
+
+package dev.tricked.solidverdant.ui.nextstep
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.tricked.solidverdant.BuildConfig
+import dev.tricked.solidverdant.data.local.SettingsDataStore
+import dev.tricked.solidverdant.nextstep.NextStepChoice
+import dev.tricked.solidverdant.nextstep.NextStepPrompt
+import dev.tricked.solidverdant.nextstep.NextStepPrompter
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+private const val STOP_TIMEOUT_MS = 5_000L
+
+@HiltViewModel
+class NextStepViewModel @Inject constructor(private val prompter: NextStepPrompter, private val settings: SettingsDataStore) :
+    ViewModel() {
+
+    val prompt: StateFlow<NextStepPrompt?> = prompter.prompt
+
+    val enabled: StateFlow<Boolean> = settings.nextStepEnabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), false)
+
+    val calendarUrl: StateFlow<String> = settings.shopCalendarUrl
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), BuildConfig.DEFAULT_SHOP_CALENDAR_URL)
+
+    fun setUiVisible(visible: Boolean) = prompter.setUiVisible(visible)
+
+    fun choose(prompt: NextStepPrompt, choice: NextStepChoice) = prompter.choose(prompt, choice)
+
+    fun dismiss(prompt: NextStepPrompt) = prompter.dismiss(prompt)
+
+    fun setEnabled(enabled: Boolean) {
+        viewModelScope.launch { settings.setNextStepEnabled(enabled) }
+    }
+
+    fun setCalendarUrl(url: String) {
+        viewModelScope.launch { settings.setShopCalendarUrl(url) }
+    }
+}

@@ -24,6 +24,7 @@ import dev.tricked.solidverdant.R
 import dev.tricked.solidverdant.data.local.SettingsDataStore
 import dev.tricked.solidverdant.data.model.TimeEntry
 import dev.tricked.solidverdant.data.repository.AuthRepository
+import dev.tricked.solidverdant.nextstep.StoppedEntries
 import dev.tricked.solidverdant.ui.tile.ProjectSelectionActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -492,7 +493,11 @@ class TimeTrackingNotificationService : Service() {
             userId = user.id,
             startTime = activeEntry.start,
         )
-        if (stopResult.isSuccess) return Result.success(true)
+        stopResult.getOrNull()?.let { stopped ->
+            // The notification stops on the server directly, outside TimeEntryRepository.
+            StoppedEntries.publish(stopped)
+            return Result.success(true)
+        }
 
         // The remote update may have committed even if its response could not be decoded or the
         // connection dropped while returning it. Confirm the authoritative state before showing

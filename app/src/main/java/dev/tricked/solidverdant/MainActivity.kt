@@ -46,6 +46,8 @@ import dev.tricked.solidverdant.ui.navigation.Screen
 import dev.tricked.solidverdant.ui.navigation.SettingsRoutes
 import dev.tricked.solidverdant.ui.navigation.SyncRoutes
 import dev.tricked.solidverdant.ui.navigation.calendarDateFromUri
+import dev.tricked.solidverdant.ui.nextstep.NextStepHost
+import dev.tricked.solidverdant.ui.nextstep.NextStepSettingsRow
 import dev.tricked.solidverdant.ui.review.ReviewBadgeViewModel
 import dev.tricked.solidverdant.ui.review.ReviewScreen
 import dev.tricked.solidverdant.ui.statistics.StatisticsScreen
@@ -123,6 +125,8 @@ open class MainActivity : ComponentActivity() {
                             calendarInitialDate = pendingCalendarDate,
                             onCalendarInitialDateConsumed = { pendingCalendarDate = null },
                         )
+                        // After a stop on a shop calendar part: what happens to the part next.
+                        NextStepHost()
                     }
                 }
             }
@@ -470,6 +474,7 @@ fun SolidVerdantApp(
                         onJumpToDate = trackingViewModel::jumpToHistoryDate,
                         onHistoryJumpConsumed = trackingViewModel::consumeHistoryJump,
                         onClearError = trackingViewModel::clearError,
+                        extraStopSettings = { NextStepSettingsRow() },
                     )
                 },
                 calendarContent = {

@@ -30,6 +30,7 @@ import dev.tricked.solidverdant.data.model.isLocalTimeEntryId
 import dev.tricked.solidverdant.data.remote.RemoteDataSource
 import dev.tricked.solidverdant.data.remote.TimeEntriesQuery
 import dev.tricked.solidverdant.domain.time.parseTimeEntryInstant
+import dev.tricked.solidverdant.nextstep.StoppedEntries
 import dev.tricked.solidverdant.sync.ConflictSnapshot
 import dev.tricked.solidverdant.sync.CreatePayload
 import dev.tricked.solidverdant.sync.StartPayload
@@ -379,11 +380,11 @@ class TimeEntryRepository @Inject constructor(
     private suspend fun stopEntryInternal(entry: TimeEntry, userId: String, editedEntry: TimeEntry?, editedTagIds: List<String>?) {
         val now = clock.nowMs()
         val end = nowIso()
-        database.withTransaction {
+        val stoppedRow = database.withTransaction {
             // A stale UI callback may arrive after the first stop already committed. Stopping a
             // completed row again must be a no-op: re-enqueuing STOP would overwrite the captured
             // end time and make one user action look like multiple adjacent entries remotely.
-            if (entry.end != null) return@withTransaction
+            if (entry.end != null) return@withTransaction null
 
             // START reconciliation replaces a local id with the server id. The UI can still hold
             // the retired local snapshot for one frame and hand it back here. Resolve that narrow
@@ -396,7 +397,7 @@ class TimeEntryRepository @Inject constructor(
             val targetId = current?.id ?: entry.id
             val targetOrganizationId = current?.organizationId ?: entry.organizationId
             val targetStart = current?.start ?: entry.start
-            if (current?.end != null) return@withTransaction
+            if (current?.end != null) return@withTransaction null
             if (current?.syncState == SyncState.CONFLICT) {
                 // Stopping is the one mutation allowed on a conflicted row: time capture must not
                 // be blocked. Keep the row conflicted and preserve the server recovery copy, but
@@ -419,7 +420,7 @@ class TimeEntryRepository @Inject constructor(
                         payloadJson = json.encodeToString(StopPayload(userId, targetStart, end = end)),
                     ),
                 )
-                return@withTransaction
+                return@withTransaction current
             }
             val base = captureBaseSnapshot(targetId)
             val currentTagIds = timeEntryDao.tagIdsFor(targetId)
@@ -488,7 +489,10 @@ class TimeEntryRepository @Inject constructor(
                     baseSnapshotJson = base,
                 ),
             )
+            stopped
         }
+        // After the commit, so the "what's next" prompt never asks about a stop that rolled back.
+        stoppedRow?.let { StoppedEntries.publish(it.toModel(emptyList())) }
     }
 
     /**
