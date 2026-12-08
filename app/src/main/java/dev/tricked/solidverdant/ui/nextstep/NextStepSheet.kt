@@ -34,6 +34,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -126,7 +127,10 @@ fun NextStepSheet(prompt: NextStepPrompt, onChoose: (NextStepChoice) -> Unit, on
         sheetState = sheetState,
         modifier = Modifier.testTag(NextStepTestTags.SHEET),
     ) {
-        NextStepSheetContent(prompt = prompt, onChoose = onChoose, onDismiss = onDismiss)
+        // Keyed by the stop, so saved state never carries over from one question to the next.
+        key(prompt.entryId) {
+            NextStepSheetContent(prompt = prompt, onChoose = onChoose, onDismiss = onDismiss)
+        }
     }
 }
 

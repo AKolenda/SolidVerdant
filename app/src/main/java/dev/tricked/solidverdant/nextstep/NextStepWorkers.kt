@@ -46,7 +46,7 @@ class NextStepLookupWorker @AssistedInject constructor(
         if (System.currentTimeMillis() - stoppedAtMs > MAX_AGE_MS) return Result.success()
         val stopped = StoppedEntry(entryId, projectId, inputData.getString(KEY_TASK_ID), stoppedAtMs)
         return try {
-            prompter.buildPrompt(stopped)?.let(prompter::deliver)
+            prompter.deliverIfSameAccount { prompter.buildPrompt(stopped) }
             Result.success()
         } catch (e: IOException) {
             Timber.d(e, "Shop calendar lookup failed")

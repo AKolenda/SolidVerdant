@@ -48,6 +48,10 @@ class NextStepPrompter @Inject constructor(
     private val _prompts = MutableStateFlow<List<NextStepPrompt>>(emptyList())
     private val recentEntryIds = LinkedHashSet<String>()
 
+    /** Bumped by sign-out, so a lookup still running when the account left is not delivered. */
+    @Volatile
+    private var accountGeneration = 0
+
     /**
      * Questions not answered yet, oldest first. The app shows the first as the sheet. A prompt also
      * posted as a notification stays here, so it is still asked in the app when notifications are
@@ -67,6 +71,7 @@ class NextStepPrompter @Inject constructor(
 
     /** Sign-out: a prompt names the part the previous account worked on, so none outlive it. */
     private fun clearForSignOut() {
+        accountGeneration++
         _prompts.value = emptyList()
         synchronized(recentEntryIds) { recentEntryIds.clear() }
         NextStepLookupWorker.cancelAll(context)
@@ -87,6 +92,7 @@ class NextStepPrompter @Inject constructor(
             NextStepLookupWorker.enqueue(context, stopped)
             return
         }
+        val generation = accountGeneration
         scope.launch {
             val prompt = try {
                 buildPrompt(stopped)
@@ -95,7 +101,7 @@ class NextStepPrompter @Inject constructor(
                 NextStepLookupWorker.enqueue(context, stopped)
                 return@launch
             }
-            prompt?.let(::deliver)
+            if (generation == accountGeneration) prompt?.let(::deliver)
         }
     }
 
@@ -113,6 +119,13 @@ class NextStepPrompter @Inject constructor(
         val choices = NextStepRules.choicesFor(part, taskName)
         if (choices.isEmpty()) return null
         return NextStepPrompt(stopped.entryId, baseUrl, part, choices)
+    }
+
+    /** Builds a prompt and delivers it unless a sign-out happened while it was being built. */
+    suspend fun deliverIfSameAccount(build: suspend () -> NextStepPrompt?) {
+        val generation = accountGeneration
+        val prompt = build() ?: return
+        if (generation == accountGeneration) deliver(prompt)
     }
 
     /** Queues [prompt] for the app, and posts it as a notification while the app is away. */
