@@ -249,8 +249,7 @@ class ExternalTimerSurfacesE2eTest {
         e2e.launchApp()
         val robot = TrackRobot(e2e.composeRule).waitForHistory().assertStopButtonVisible()
 
-        e2e.composeRule.onNodeWithTag(TestTags.TRACK_EDIT_ACTIVE_ENTRY, useUnmergedTree = true).performClick()
-        robot.assertRunningEditSettingsVisible().tapSheetCancel()
+        robot.openRunningEditor().tapSheetCancel()
 
         assertEquals(originalHandle.serverId, e2e.serverSnapshot().activeEntry?.id)
     }
@@ -266,8 +265,7 @@ class ExternalTimerSurfacesE2eTest {
         server.user = server.user.copy(timezone = "America/Edmonton")
         e2e.launchApp()
         val robot = TrackRobot(e2e.composeRule).waitForHistory().assertStopButtonVisible()
-        e2e.composeRule.onNodeWithTag(TestTags.TRACK_EDIT_ACTIVE_ENTRY, useUnmergedTree = true).performClick()
-        robot.assertRunningEditSettingsVisible()
+        robot.openRunningEditor()
         e2e.composeRule.onNodeWithTag(TestTags.TRACK_SHEET_START_TIME).assertTextContains("13:14")
         robot.changeSheetStartDate(LocalDate.of(2026, 12, 10)).saveSheet()
 
@@ -290,9 +288,8 @@ class ExternalTimerSurfacesE2eTest {
         val robot = TrackRobot(e2e.composeRule).waitForHistory().assertStopButtonVisible()
         val adjustedStart = Instant.parse(original.start).minus(1, ChronoUnit.DAYS)
 
-        e2e.composeRule.onNodeWithTag(TestTags.TRACK_EDIT_ACTIVE_ENTRY, useUnmergedTree = true).performClick()
         robot
-            .assertRunningEditSettingsVisible()
+            .openRunningEditor()
             .changeSheetStartDate(adjustedStart.atZone(e2e.session.zone).toLocalDate())
             .saveSheet()
 

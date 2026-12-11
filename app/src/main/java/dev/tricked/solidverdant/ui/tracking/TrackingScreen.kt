@@ -3940,7 +3940,15 @@ internal fun groupCompletedEntriesByLocalDay(
     .asSequence()
     .filter(::isCompletedTimeEntry)
     .filter(::isWorkTimeEntry)
-    .flatMap { entry -> timeEntryLocalDaySlices(entry, zone, now).asSequence().map { it.date to entry } }
+    .flatMap { entry ->
+        // Start and Stop can land in the same second. Keep the row editable in history
+        // without inventing an interval or adding time to day totals.
+        if (entry.start == entry.end) {
+            historyEntryStartDate(entry, zone)?.let { sequenceOf(it to entry) } ?: emptySequence()
+        } else {
+            timeEntryLocalDaySlices(entry, zone, now).asSequence().map { it.date to entry }
+        }
+    }
     .groupBy({ it.first }, { it.second })
     .toSortedMap(compareByDescending { it })
 
