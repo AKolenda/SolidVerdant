@@ -33,16 +33,16 @@ class CalendarPrefetchE2eTest {
         e2e.launchApp()
 
         e2e.composeRule.onNodeWithTag("main_nav_calendar", useUnmergedTree = true).performClick()
-        e2e.composeRule.waitUntil(WAIT_MS) { calendarMonthRequests(server).size >= EXPECTED_MONTH_REQUESTS }
-
-        val monthEnds = calendarMonthRequests(server).mapNotNull { call ->
-            END_QUERY.find(call.path)?.groupValues?.get(1)
-        }.toSet()
+        // Startup can request the visible month twice before both adjacent requests arrive.
+        e2e.composeRule.waitUntil(WAIT_MS) { monthEnds(server).size >= EXPECTED_MONTH_REQUESTS }
         assertTrue(
             "Expected distinct visible and adjacent month requests, saw: ${calendarMonthRequests(server).map { it.path }}",
-            monthEnds.size >= EXPECTED_MONTH_REQUESTS,
+            monthEnds(server).size >= EXPECTED_MONTH_REQUESTS,
         )
     }
+
+    private fun monthEnds(server: dev.tricked.solidverdant.e2e.mock.MockSolidtimeServer) =
+        calendarMonthRequests(server).mapNotNull { END_QUERY.find(it.path)?.groupValues?.get(1) }.toSet()
 
     private fun calendarMonthRequests(server: dev.tricked.solidverdant.e2e.mock.MockSolidtimeServer) =
         server.callsMatching("GET", "/time-entries").filter { END_QUERY.containsMatchIn(it.path) }

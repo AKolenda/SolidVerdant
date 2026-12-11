@@ -80,6 +80,20 @@ class TrackingTimeFormattingTest {
     }
 
     @Test
+    fun `same-second stop remains editable on the local day without counting a running timer`() {
+        val stamp = "2026-12-12T05:59:59Z"
+        val stopped = TimeEntry(id = "stopped", userId = "u", start = stamp, end = stamp, duration = 0, organizationId = "o")
+        val running = stopped.copy(id = "running", end = null)
+
+        val grouped = groupCompletedEntriesByLocalDay(
+            listOf(stopped, running),
+            ZoneId.of("America/Edmonton"),
+            Instant.parse("2026-12-12T06:00:01Z"),
+        )
+        assertEquals(mapOf(LocalDate.of(2026, 12, 11) to listOf(stopped)), grouped)
+    }
+
+    @Test
     fun `history groups a completed multi-day entry into every overlapping account day`() {
         val entry = TimeEntry(
             id = "multi-day",

@@ -77,10 +77,12 @@ class WeekCalendarViewTest {
             }
         }
 
-        composeRule.onNodeWithTag(CalendarTestTags.selection(date)).performTouchInput {
-            val start = center
-            down(Offset(start.x, start.y - 48f))
-            moveTo(Offset(start.x, start.y + 48f), delayMillis = 250)
+        composeRule.onNodeWithTag(CalendarTestTags.selection(date)).performScrollTo().performTouchInput {
+            val start = Offset(center.x, 80f)
+            down(start)
+            // A drag without a long press scrolls the calendar.
+            advanceEventTime(600L)
+            moveTo(Offset(start.x, start.y + 160f), delayMillis = 250)
             up()
         }
 

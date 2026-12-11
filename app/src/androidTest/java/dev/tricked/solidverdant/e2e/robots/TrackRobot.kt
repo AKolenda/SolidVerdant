@@ -236,6 +236,14 @@ class TrackRobot(composeRule: ComposeTestRule) : Robot(composeRule) {
         }
     }
 
+    fun openRunningEditor(): TrackRobot = apply {
+        // Scrolling to Stop can move the edit button above the viewport on compact screens.
+        waitForPrimaryTag(TestTags.TRACK_EDIT_ACTIVE_ENTRY)
+        waitUntilEnabledTagExists(TestTags.TRACK_EDIT_ACTIVE_ENTRY)
+        firstEnabledNodeWithTag(TestTags.TRACK_EDIT_ACTIVE_ENTRY).performScrollTo().assertIsDisplayed().performClick()
+        assertRunningEditSettingsVisible()
+    }
+
     fun assertRunningEditSettingsVisible(): TrackRobot = apply {
         listOf(
             TestTags.TRACK_SHEET_START_DATE,
