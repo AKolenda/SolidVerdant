@@ -44,7 +44,16 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
 
       - name: Run host gate
-        run: ./gradlew --no-daemon spotlessCheck testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest
+        env:
+          SHARD_INDEX: ${{ matrix.test-shard }}
+        run: |
+          case "$SHARD_INDEX" in
+            0) host_task=testDebugUnitTest ;;
+            1) host_task=spotlessCheck ;;
+            2) host_task=lintDebug ;;
+            *) echo "Unknown test shard: $SHARD_INDEX" >&2; exit 1 ;;
+          esac
+          ./gradlew --no-daemon "$host_task" assembleDebug assembleDebugAndroidTest
 
       - name: Run instrumentation tests
         uses: reactivecircus/android-emulator-runner@v2
