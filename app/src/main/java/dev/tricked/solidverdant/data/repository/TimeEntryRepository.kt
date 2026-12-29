@@ -42,6 +42,7 @@ import dev.tricked.solidverdant.util.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
 import timber.log.Timber
@@ -111,6 +112,9 @@ class TimeEntryRepository @Inject constructor(
             entity.toModel(tags)
         }
     }
+
+    fun observeConflictIds(organizationId: String): Flow<Set<String>> =
+        timeEntryDao.observeConflictIds(organizationId).map { it.toSet() }.distinctUntilChanged()
 
     fun observeConflicts(organizationId: String): Flow<List<SyncConflict>> = combine(
         timeEntryDao.observeConflicts(organizationId),
