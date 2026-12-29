@@ -83,24 +83,29 @@ object EntryTrustRules {
         zone: ZoneId,
         now: Instant = Instant.now(),
     ): List<TimeEntry> {
+        if (filter == HistoryFilter()) return entries
+
         val query = filter.query.trim()
-        val projectNames = projects.associate { it.id to it.name }
-        val taskNames = tasks.associate { it.id to it.name }
-        val clientNames = clients.associate { it.id to it.name }
-        val clientIdByProject = projects.associate { it.id to it.clientId }
+        val projectsById = if (query.isNotEmpty() || filter.clientId != null) projects.associateBy { it.id } else null
+        val tasksById = if (query.isNotEmpty()) tasks.associateBy { it.id } else emptyMap()
+        val clientsById = if (query.isNotEmpty()) clients.associateBy { it.id } else emptyMap()
+        // History uses the last operation for each entry, even if an earlier status was more severe.
+        val lastOperationByEntryId = if (filter.syncStatus != null) syncOperations.associateBy { it.entryId } else emptyMap()
+
+        fun String?.matchesQuery() = this?.contains(query, ignoreCase = true) == true
+
         return entries.filter { entry ->
-            val searchable = buildList {
-                add(entry.description.orEmpty())
-                add(projectNames[entry.projectId].orEmpty())
-                add(taskNames[entry.taskId].orEmpty())
-                add(clientNames[clientIdByProject[entry.projectId]].orEmpty())
-                addAll(entry.tags.map { it.name })
-            }
-            val status = syncOperations.lastOrNull { it.entryId == entry.id }?.status
-            (query.isBlank() || searchable.any { it.contains(query, ignoreCase = true) }) &&
+            val project = projectsById?.get(entry.projectId)
+            val matchesSearch = query.isEmpty() ||
+                entry.description.matchesQuery() ||
+                project?.name.matchesQuery() ||
+                tasksById[entry.taskId]?.name.matchesQuery() ||
+                clientsById[project?.clientId]?.name.matchesQuery() ||
+                entry.tags.any { it.name.matchesQuery() }
+            matchesSearch &&
                 (filter.billable == null || entry.billable == filter.billable) &&
                 (filter.projectId == null || entry.projectId == filter.projectId) &&
-                (filter.clientId == null || clientIdByProject[entry.projectId] == filter.clientId) &&
+                (filter.clientId == null || project?.clientId == filter.clientId) &&
                 (filter.taskId == null || entry.taskId == filter.taskId) &&
                 (filter.tagId == null || entry.tags.any { it.id == filter.tagId }) &&
                 (!filter.runningOnly || isRunningTimeEntry(entry)) &&
@@ -114,7 +119,7 @@ object EntryTrustRules {
                     zone = zone,
                     now = now,
                 ) &&
-                (filter.syncStatus == null || status == filter.syncStatus)
+                (filter.syncStatus == null || lastOperationByEntryId[entry.id]?.status == filter.syncStatus)
         }
     }
 

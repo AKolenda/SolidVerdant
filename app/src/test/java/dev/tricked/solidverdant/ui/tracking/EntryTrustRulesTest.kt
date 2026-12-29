@@ -6,9 +6,12 @@
 
 package dev.tricked.solidverdant.ui.tracking
 
+import dev.tricked.solidverdant.data.local.db.OutboxOpType
 import dev.tricked.solidverdant.data.model.Client
 import dev.tricked.solidverdant.data.model.Project
 import dev.tricked.solidverdant.data.model.TimeEntry
+import dev.tricked.solidverdant.data.repository.TimeEntryRepository.EntrySyncStatus
+import dev.tricked.solidverdant.data.repository.TimeEntryRepository.SyncOperation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -95,7 +98,7 @@ class EntryTrustRulesTest {
         )
     }
 
-    @Test fun `history filter matches client and non billable entries`() {
+    @Test fun `history filter matches client and billing and uses the last sync operation`() {
         val billable = entry("a", "2026-07-06T08:00:00Z", "2026-07-06T09:00:00Z")
             .copy(projectId = "p1", billable = true)
         val nonBillable = entry("b", "2026-07-06T09:00:00Z", "2026-07-06T10:00:00Z")
@@ -104,15 +107,27 @@ class EntryTrustRulesTest {
             Project("p1", "One", "#000000", clientId = "c1"),
             Project("p2", "Two", "#000000", clientId = "c2"),
         )
-        val filtered = EntryTrustRules.filter(
-            listOf(billable, nonBillable),
-            HistoryFilter(clientId = "c2", billable = false),
+        val entries = listOf(billable, nonBillable)
+        val failed = SyncOperation("b", OutboxOpType.UPDATE, EntrySyncStatus.FAILED, attemptCount = 1, error = null)
+
+        fun filtered(filter: HistoryFilter) = EntryTrustRules.filter(
+            entries = entries,
+            filter = filter,
             projects = projects,
             tasks = emptyList(),
             clients = listOf(Client("c1", "First"), Client("c2", "Second")),
-            zone = java.time.ZoneOffset.UTC,
+            syncOperations = listOf(failed, failed.copy(status = EntrySyncStatus.RETRYING)),
+            zone = ZoneOffset.UTC,
         )
-        assertEquals(listOf("b"), filtered.map { it.id })
+
+        assertEquals(entries, filtered(HistoryFilter()))
+        assertEquals(listOf(nonBillable), filtered(HistoryFilter(clientId = "c2", billable = false)))
+        assertTrue(filtered(HistoryFilter(clientId = "c1", billable = false)).isEmpty())
+        assertEquals(listOf(billable), filtered(HistoryFilter(query = "  ", clientId = "c1")))
+        assertEquals(listOf(nonBillable), filtered(HistoryFilter(query = " SeCoNd ")))
+        assertEquals(listOf(nonBillable), filtered(HistoryFilter(syncStatus = EntrySyncStatus.RETRYING)))
+        assertTrue(filtered(HistoryFilter(syncStatus = EntrySyncStatus.FAILED)).isEmpty())
+        assertTrue(filtered(HistoryFilter(syncStatus = EntrySyncStatus.SYNCED)).isEmpty())
     }
 
     @Test
