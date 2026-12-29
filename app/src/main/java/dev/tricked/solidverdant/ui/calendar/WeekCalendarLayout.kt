@@ -74,8 +74,10 @@ fun clampToGridSeconds(
     settings: CalendarGridSettings = CalendarGridSettings(),
 ): Pair<Long, Long>? {
     val bounds = calendarGridBounds(day, zone, settings)
-    val gridStartMs = bounds.start.toEpochMilli()
-    val gridEndMs = bounds.end.toEpochMilli()
+    return clampToGridSeconds(startMs, endMs, bounds.start.toEpochMilli(), bounds.end.toEpochMilli())
+}
+
+private fun clampToGridSeconds(startMs: Long, endMs: Long, gridStartMs: Long, gridEndMs: Long): Pair<Long, Long>? {
     val clippedStart = maxOf(startMs, gridStartMs)
     val clippedEnd = minOf(endMs, gridEndMs)
     if (clippedEnd <= clippedStart) return null
@@ -254,11 +256,16 @@ fun layoutTimedEvents(
 ): List<EventBlock> {
     data class Clipped(val event: DeviceCalendarEvent, val startSec: Long, val endSec: Long)
 
+    if (events.all { it.allDay }) return emptyList()
+
+    val grid = calendarGridBounds(day, zone, settings)
+    val gridStartMs = grid.start.toEpochMilli()
+    val gridEndMs = grid.end.toEpochMilli()
     val clipped = events
         .asSequence()
         .filter { !it.allDay }
         .mapNotNull { event ->
-            clampToGridSeconds(event.startUtcMs, event.endUtcMs, day, zone, settings)
+            clampToGridSeconds(event.startUtcMs, event.endUtcMs, gridStartMs, gridEndMs)
                 ?.let { (s, e) -> Clipped(event, s, e) }
         }
         // Stable order: earliest start first, then longest, then event id for determinism.
@@ -268,9 +275,6 @@ fun layoutTimedEvents(
     if (clipped.isEmpty()) return emptyList()
 
     val packing = packOverlaps(clipped.map { it.startSec to it.endSec })
-    val grid = calendarGridBounds(day, zone, settings)
-    val gridStartMs = grid.start.toEpochMilli()
-    val gridEndMs = grid.end.toEpochMilli()
     val secondsInGrid = grid.seconds.toFloat()
 
     return clipped.mapIndexed { i, c ->
@@ -303,13 +307,20 @@ fun layoutTrackedEntries(
 ): List<TrackedEntryBlock> {
     data class Clipped(val entry: TimeEntry, val startSec: Long, val endSec: Long)
 
+    if (entries.isEmpty()) return emptyList()
+
+    val grid = calendarGridBounds(day, zone, settings)
+    val gridStartMs = grid.start.toEpochMilli()
+    val gridEndMs = grid.end.toEpochMilli()
     val clipped = entries.mapNotNull { entry ->
         val (start, end) = resolveTimeEntryInterval(entry, now) ?: return@mapNotNull null
-        clampToGridSeconds(start.toEpochMilli(), end.toEpochMilli(), day, zone, settings)
+        clampToGridSeconds(start.toEpochMilli(), end.toEpochMilli(), gridStartMs, gridEndMs)
             ?.let { (startSec, endSec) -> Clipped(entry, startSec, endSec) }
     }.sortedWith(compareBy({ it.startSec }, { -it.endSec }, { it.entry.id }))
 
-    val secondsInGrid = calendarGridBounds(day, zone, settings).seconds.toFloat()
+    if (clipped.isEmpty()) return emptyList()
+
+    val secondsInGrid = grid.seconds.toFloat()
     val minimumVisibleFraction =
         (Dimens.EntryMinHeight.value / calendarTotalHeight(settings).value)
             .coerceAtLeast(MIN_ENTRY_HEIGHT_FRACTION)
