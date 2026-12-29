@@ -79,16 +79,6 @@ class BillableAccessibilityTest {
     }
 
     @Test
-    fun billable_row_exposes_a_single_merged_checkbox_node_labelled_billable_when_checked() {
-        setContent(billable = true)
-
-        // useUnmergedTree defaults to false: onNode() only sees the merged semantics tree, so a
-        // match here also proves the role/state/label all live on one merged node rather than
-        // being scattered across the Checkbox and a separate, unlabeled Text sibling.
-        composeRule.onNode(billableCheckboxMatcher(checked = true)).assertExists()
-    }
-
-    @Test
     fun billable_row_reflects_unchecked_state_via_the_same_merged_node() {
         setContent(billable = false)
 

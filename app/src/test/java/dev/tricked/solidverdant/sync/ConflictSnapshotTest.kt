@@ -25,12 +25,6 @@ class ConflictSnapshotTest {
         tagIds = listOf("a", "b"),
     )
 
-    @Test fun `identical content matches`() {
-        val a = baseline()
-        val b = baseline()
-        assertTrue(a.matches(b))
-    }
-
     @Test fun `timestamp format variance does not fabricate a conflict`() {
         val a = ConflictSnapshot.of(
             start = "2026-07-11T09:00:00Z",

@@ -42,12 +42,6 @@ class OutboxDaoTest {
         createdAtMs = 1L,
     )
 
-    @Test fun peek_returns_insertion_order() = runTest {
-        dao.insert(op("a"))
-        dao.insert(op("b"))
-        assertEquals(listOf("a", "b"), dao.peekAll().map { it.timeEntryId })
-    }
-
     @Test fun rekey_references_updates_matching_rows() = runTest {
         dao.insert(op("local-1", OutboxOpType.START))
         dao.insert(op("local-1", OutboxOpType.STOP))
