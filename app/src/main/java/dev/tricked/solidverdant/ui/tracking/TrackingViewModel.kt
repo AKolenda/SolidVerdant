@@ -548,8 +548,8 @@ class TrackingViewModel @Inject constructor(
             combine(
                 combine(
                     timeEntryRepository.observeTimeEntries(organizationId),
-                    timeEntryRepository.observeConflicts(organizationId),
-                ) { entries, conflicts -> entries to conflicts.map { it.local.id }.toSet() },
+                    timeEntryRepository.observeConflictIds(organizationId),
+                ) { entries, conflictIds -> entries to conflictIds },
                 timeEntryRepository.observeProjects(organizationId),
                 timeEntryRepository.observeTasks(organizationId),
                 combine(

@@ -62,6 +62,9 @@ interface TimeEntryDao {
     @Query("SELECT * FROM time_entries WHERE organizationId = :orgId AND syncState = 'CONFLICT' ORDER BY start DESC")
     fun observeConflicts(orgId: String): Flow<List<TimeEntryEntity>>
 
+    @Query("SELECT id FROM time_entries WHERE organizationId = :orgId AND syncState = 'CONFLICT'")
+    fun observeConflictIds(orgId: String): Flow<List<String>>
+
     @Upsert
     suspend fun upsert(entry: TimeEntryEntity)
 
