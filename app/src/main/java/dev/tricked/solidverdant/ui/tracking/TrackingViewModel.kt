@@ -320,10 +320,11 @@ class TrackingViewModel @Inject constructor(
     private val _elapsedSeconds = MutableStateFlow(0L)
     val elapsedSeconds: StateFlow<Long> = _elapsedSeconds.asStateFlow()
     private var loadDataJob: Job? = null
-    private var loadingOrganizationId: String? = null
     private var userRefreshPending = false
+    private var appVisible = false
+    private var selectedOrganizationId: String? = null
+    private var selectedMemberId: String? = null
     private var activeEntryMonitorJob: Job? = null
-    private var monitoredOrganizationId: String? = null
     private var activeEntryRequestGeneration = 0L
     private var dataCollectorJob: Job? = null
     private var syncCollectorJob: Job? = null
@@ -458,6 +459,7 @@ class TrackingViewModel @Inject constructor(
      * Load all data needed for the tracking screen
      */
     fun loadAllData(organizationId: String, memberId: String, userInitiated: Boolean = false) {
+        onMembershipChanged(organizationId, memberId)
         // A refresh can overlap an active poll. Invalidate that response before switching the
         // selected account or starting another refresh; a slow/non-cooperative HTTP call must not
         // write stale tracking state into the next screen.
@@ -476,7 +478,7 @@ class TrackingViewModel @Inject constructor(
 
         // Refresh: pull fresh data from the network into Room in the background. The
         // collectors above surface the upserts automatically.
-        if (loadDataJob?.isActive == true && loadingOrganizationId == organizationId) {
+        if (loadDataJob?.isActive == true) {
             if (userInitiated) {
                 // The initial pull can expose its Room rows before its coroutine has finished.
                 // Do not drop an explicit refresh made in that window: queue one pull after the
@@ -486,11 +488,6 @@ class TrackingViewModel @Inject constructor(
             }
             return
         }
-        if (loadingOrganizationId != organizationId) {
-            userRefreshPending = false
-        }
-        loadDataJob?.cancel()
-        loadingOrganizationId = organizationId
         loadDataJob = viewModelScope.launch {
             _uiState.value = _uiState.value.copy(
                 isRefreshing = userInitiated,
@@ -509,15 +506,12 @@ class TrackingViewModel @Inject constructor(
                     if (userInitiated) _uiState.value = _uiState.value.copy(error = error.message)
                 }
             currentCoroutineContext().ensureActive()
-            if (userRefreshPending && loadingOrganizationId == organizationId) {
+            if (userRefreshPending) {
                 userRefreshPending = false
                 loadDataJob = null
                 loadAllData(organizationId, memberId, userInitiated = true)
             } else {
                 _uiState.value = _uiState.value.copy(isRefreshing = false)
-                if (loadingOrganizationId == organizationId) {
-                    loadingOrganizationId = null
-                }
             }
             startActiveEntryMonitoring(organizationId)
         }
@@ -827,17 +821,22 @@ class TrackingViewModel @Inject constructor(
     /** [TrackingData] plus the derived values computed off the main thread. */
     private data class CollectedTracking(val data: TrackingData, val overlapCount: Int, val continueEntry: TimeEntry?)
 
-    /**
-     * Keep notification state in sync with timers started or stopped on another device while
-     * this ViewModel is alive. Changing organizations replaces the old monitor immediately.
-     */
-    private fun startActiveEntryMonitoring(organizationId: String) {
-        if (monitoredOrganizationId == organizationId && activeEntryMonitorJob?.isActive == true) {
-            return
-        }
+    /** Retire the previous membership's work immediately, even if the next refresh is deferred. */
+    fun onMembershipChanged(organizationId: String?, memberId: String?) {
+        if (organizationId == selectedOrganizationId && memberId == selectedMemberId) return
+        selectedOrganizationId = organizationId
+        selectedMemberId = memberId
+        lastForegroundRefreshMs = null
+        stopActiveEntryMonitoring()
+        loadDataJob?.cancel()
+        loadDataJob = null
+        userRefreshPending = false
+        if (_uiState.value.isRefreshing) _uiState.value = _uiState.value.copy(isRefreshing = false)
+    }
 
-        activeEntryMonitorJob?.cancel()
-        monitoredOrganizationId = organizationId
+    /** A Room refresh may finish after onStop. Only poll for external timer changes while visible. */
+    private fun startActiveEntryMonitoring(organizationId: String) {
+        if (!appVisible || organizationId != selectedOrganizationId || activeEntryMonitorJob?.isActive == true) return
         activeEntryMonitorJob = viewModelScope.launch {
             while (true) {
                 delay(ACTIVE_ENTRY_REFRESH_INTERVAL_MS)
@@ -848,6 +847,11 @@ class TrackingViewModel @Inject constructor(
 
     /** Pause network polling while the app is not visible. */
     fun onAppBackgrounded() {
+        appVisible = false
+        stopActiveEntryMonitoring()
+    }
+
+    private fun stopActiveEntryMonitoring() {
         // Invalidate one-shot foreground lookups as well as the repeating monitor. The lookup is
         // intentionally not cancelled here because an HTTP implementation may ignore coroutine
         // cancellation; its late result is still stale once the screen is backgrounded.
@@ -864,7 +868,11 @@ class TrackingViewModel @Inject constructor(
      * keep an open screen fresh, so the foreground refresh only matters when the screen has gone
      * stale. Pending local changes are flushed via [SyncTrigger.requestSync] on the same schedule.
      */
-    fun onAppForegrounded(organizationId: String, memberId: String, refreshAll: Boolean) {
+    fun onAppForegrounded(organizationId: String?, memberId: String?, refreshAll: Boolean) {
+        // onStart can precede membership hydration. The later loadAllData will start polling.
+        appVisible = true
+        onMembershipChanged(organizationId, memberId)
+        if (organizationId == null || memberId == null) return
         if (refreshAll) {
             val now = clock.nowMs()
             val last = lastForegroundRefreshMs
@@ -906,7 +914,7 @@ class TrackingViewModel @Inject constructor(
     private suspend fun loadActiveTimeEntry(organizationId: String, onlyIfChanged: Boolean = false) {
         // Don't pin the pre-edit server start over Room. Check before the request, since sync
         // can finish while the response is in flight and the UI's outbox flow may lag Room.
-        if (_uiState.value.isLoading) return
+        if (!appVisible || organizationId != selectedOrganizationId || _uiState.value.isLoading) return
         val requestGeneration = ++activeEntryRequestGeneration
         if (collectingOrganizationId == organizationId && timeEntryRepository.hasPendingActiveWrite(organizationId)) return
         if (requestGeneration != activeEntryRequestGeneration) return

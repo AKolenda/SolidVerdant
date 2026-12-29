@@ -150,14 +150,12 @@ open class MainActivity : ComponentActivity() {
             SystemClock.elapsedRealtime() - it
         }
         val membership = authViewModel.uiState.value.currentMembership
-        if (membership != null) {
-            trackingViewModel.onAppForegrounded(
-                organizationId = membership.organizationId,
-                memberId = membership.id,
-                refreshAll = backgroundDuration != null &&
-                    backgroundDuration >= RESUME_REFRESH_THRESHOLD_MS,
-            )
-        }
+        trackingViewModel.onAppForegrounded(
+            organizationId = membership?.organizationId,
+            memberId = membership?.id,
+            refreshAll = backgroundDuration != null &&
+                backgroundDuration >= RESUME_REFRESH_THRESHOLD_MS,
+        )
         stoppedAtElapsedRealtime = null
     }
 
@@ -269,12 +267,14 @@ fun SolidVerdantApp(
     // Load all tracking data when user and membership are available
     LaunchedEffect(
         authUiState.currentMembership?.id,
+        authUiState.currentMembership?.organizationId,
         authUiState.hasRevalidated,
         optimisticRefresh,
         hasSnapshot,
         snapshotHydrated,
     ) {
         val membership = authUiState.currentMembership
+        trackingViewModel.onMembershipChanged(membership?.organizationId, membership?.id)
         val mayRefresh = snapshotHydrated &&
             membership != null &&
             (!hasSnapshot || optimisticRefresh || authUiState.hasRevalidated)
