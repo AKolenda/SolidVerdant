@@ -37,14 +37,12 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
-import org.robolectric.android.controller.ServiceController
 import java.util.concurrent.atomic.AtomicInteger
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class TimeTrackingTileServiceTest {
 
-    private var controller: ServiceController<TimeTrackingTileService>? = null
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val activeEntry = TimeEntry(
         id = "external-entry-id",
@@ -62,11 +60,7 @@ class TimeTrackingTileServiceTest {
 
     @After
     fun tearDown() {
-        try {
-            controller?.destroy()
-        } finally {
-            Dispatchers.resetMain()
-        }
+        Dispatchers.resetMain()
     }
 
     @Test
@@ -254,9 +248,8 @@ class TimeTrackingTileServiceTest {
     }
 
     private fun createService(authRepository: AuthRepository): TimeTrackingTileService {
-        val created = Robolectric.buildService(TimeTrackingTileService::class.java).create()
-        controller = created
-        return created.get().also {
+        val controller = Robolectric.buildService(TimeTrackingTileService::class.java).create()
+        return controller.get().also {
             // ShadowTileService lazily creates the tile without locking. Initialize it before IO and the test race.
             checkNotNull(it.qsTile)
             it.authRepository = authRepository
