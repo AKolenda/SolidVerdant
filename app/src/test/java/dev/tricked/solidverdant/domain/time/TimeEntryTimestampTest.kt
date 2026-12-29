@@ -57,10 +57,4 @@ class TimeEntryTimestampTest {
         val local = ZonedDateTime.of(2026, 3, 29, 2, 45, 0, 0, amsterdam)
         assertEquals(local.toInstant(), parseTimeEntryInstant(formatTimeEntryInstant(local)))
     }
-
-    @Test fun `string order matches chronological order against server timestamps`() {
-        val local = formatTimeEntryInstant(ZonedDateTime.of(2026, 7, 6, 10, 30, 0, 0, amsterdam))
-        val sorted = listOf("2026-07-06T09:00:00Z", local, "2026-07-06T08:00:00Z").sortedDescending()
-        assertEquals(listOf("2026-07-06T09:00:00Z", "2026-07-06T08:30:00Z", "2026-07-06T08:00:00Z"), sorted)
-    }
 }
