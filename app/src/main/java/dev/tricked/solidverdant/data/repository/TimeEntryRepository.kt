@@ -1080,31 +1080,15 @@ class TimeEntryRepository @Inject constructor(
             .filter { it.baseSnapshotJson != null }
             .groupBy { it.timeEntryId }
             .mapValues { (_, ops) -> ops.minBy { it.id }.baseSnapshotJson!! }
-        val serverJsonByEntry = entries.associate { entity ->
-            val tags = tagIdsByEntry[entity.id].orEmpty().map { Tag(it) }
-            entity.id to json.encodeToString(
-                TimeEntry(
-                    entity.id,
-                    entity.description,
-                    entity.userId,
-                    entity.start,
-                    entity.end,
-                    entity.duration,
-                    entity.taskId,
-                    entity.projectId,
-                    tags,
-                    entity.billable,
-                    entity.organizationId,
-                    entity.type,
-                ),
-            )
-        }
+        // Both pull paths include even untagged IDs. A smaller tag map means duplicate IDs:
+        // compare each row in order, but snapshot the last copy just like its tag list.
+        val snapshotOverrides = if (tagIdsByEntry.size < entries.size) entries.associateBy { it.id } else emptyMap()
         database.withTransaction {
             timeEntryDao.applyServerEntries(
                 entries = entries,
                 tagIdsByEntry = tagIdsByEntry,
                 baseSnapshotsByEntry = bases,
-                serverJsonByEntry = serverJsonByEntry,
+                snapshotOverrides = snapshotOverrides,
                 pullStartedAtMs = pullStartedAtMs,
             )
             // Pull-side conflicts no longer have a meaningful queued write. Clear them in the

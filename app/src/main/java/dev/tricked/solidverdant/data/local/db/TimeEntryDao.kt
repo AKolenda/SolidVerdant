@@ -157,18 +157,19 @@ interface TimeEntryDao {
         entries: List<TimeEntryEntity>,
         tagIdsByEntry: Map<String, List<String>>,
         baseSnapshotsByEntry: Map<String, String> = emptyMap(),
-        serverJsonByEntry: Map<String, String> = emptyMap(),
+        snapshotOverrides: Map<String, TimeEntryEntity> = emptyMap(),
         pullStartedAtMs: Long? = null,
     ) {
         entries.forEach { entity ->
             val local = getById(entity.id)
             val tagIds = tagIdsByEntry[entity.id].orEmpty()
-            val serverJson = serverJsonByEntry[entity.id] ?: serverJson(entity, tagIds)
+            fun snapshotJson() = serverJson(snapshotOverrides[entity.id] ?: entity, tagIds)
+
             if (local?.syncState == SyncState.CONFLICT) {
                 // An unresolved conflict owns the local row. Pulls may refresh only "theirs";
                 // replacing the row here would destroy the recovery copy shown in Review.
                 if (!sameServerSnapshot(local.conflictServerJson, entity, tagIds)) {
-                    upsert(local.copy(conflictServerJson = serverJson))
+                    upsert(local.copy(conflictServerJson = snapshotJson()))
                 }
                 return@forEach
             }
@@ -200,7 +201,7 @@ interface TimeEntryDao {
                     type = entity.type,
                 )
                 if (baseSnapshot?.matches(serverSnapshot) == true) return@forEach
-                upsert(local.copy(syncState = SyncState.CONFLICT, conflictServerJson = serverJson))
+                upsert(local.copy(syncState = SyncState.CONFLICT, conflictServerJson = snapshotJson()))
                 return@forEach
             }
             upsert(entity)
