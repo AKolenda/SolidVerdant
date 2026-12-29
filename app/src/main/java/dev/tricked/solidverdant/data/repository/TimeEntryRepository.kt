@@ -1076,10 +1076,11 @@ class TimeEntryRepository @Inject constructor(
         tagIdsByEntry: Map<String, List<String>>,
         pullStartedAtMs: Long,
     ) {
-        val bases = outboxDao.peekAll()
-            .filter { it.baseSnapshotJson != null }
-            .groupBy { it.timeEntryId }
-            .mapValues { (_, ops) -> ops.minBy { it.id }.baseSnapshotJson!! }
+        val bases = buildMap<String, String> {
+            for (snapshot in outboxDao.baseSnapshotsOldestFirst()) {
+                putIfAbsent(snapshot.timeEntryId, snapshot.baseSnapshotJson)
+            }
+        }
         val serverJsonByEntry = entries.associate { entity ->
             val tags = tagIdsByEntry[entity.id].orEmpty().map { Tag(it) }
             entity.id to json.encodeToString(
