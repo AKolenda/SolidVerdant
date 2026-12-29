@@ -21,8 +21,10 @@ import dev.tricked.solidverdant.sync.SyncTrigger
 import dev.tricked.solidverdant.util.Clock
 import io.mockk.coEvery
 import io.mockk.mockk
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestCoroutineScheduler
@@ -211,11 +213,17 @@ class TrackingViewModelForegroundTest {
             ),
         )
         val vm = viewModel()
-        vm.loadAllData(ORG, MEMBER)
-
-        // Wait for Room on real time without advancing the repeating poll on test Main.
         val firstState = withTimeout(5_000L) {
-            vm.uiState.first { it.syncOperations.isNotEmpty() }
+            val observed = async(start = CoroutineStart.UNDISPATCHED) {
+                vm.uiState.first { it.syncOperations.isNotEmpty() }
+            }
+            vm.loadAllData(ORG, MEMBER)
+            // Room runs on real executors. Drain ready work on test Main without advancing the poll clock.
+            while (!observed.isCompleted) {
+                dispatcher.scheduler.runCurrent()
+                delay(10)
+            }
+            observed.await()
         }
         assertEquals(TimeEntryRepository.EntrySyncStatus.FAILED, firstState.syncOperations.single().status)
         assertTrue(firstState.syncStatusVisible)
