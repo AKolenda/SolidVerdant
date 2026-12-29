@@ -43,6 +43,9 @@ interface TimeEntryDao {
     @Query("SELECT * FROM time_entries WHERE id = :id")
     suspend fun getById(id: String): TimeEntryEntity?
 
+    @Query("SELECT * FROM time_entries WHERE id IN (:ids)")
+    suspend fun getByIds(ids: List<String>): List<TimeEntryEntity>
+
     /**
      * The row a START/CREATE reply preserves when it rekeys a `local-` id: same organization,
      * user and start. A visible row wins over one awaiting its server DELETE.
@@ -151,6 +154,7 @@ interface TimeEntryDao {
      * catalog) and the whole downstream UI pipeline per write. One transaction = one invalidation.
      *
      * Never lets a server pull clobber an unsynced local edit or a pending soft-delete.
+     * Returns all conflicting IDs on this page, including unchanged conflicts, for outbox cleanup.
      */
     @Transaction
     suspend fun applyServerEntries(
@@ -159,12 +163,20 @@ interface TimeEntryDao {
         baseSnapshotsByEntry: Map<String, String> = emptyMap(),
         serverJsonByEntry: Map<String, String> = emptyMap(),
         pullStartedAtMs: Long? = null,
-    ) {
+    ): Set<String> {
+        val unreadIds = entries.mapTo(mutableSetOf()) { it.id }
+        val initialById = mutableMapOf<String, TimeEntryEntity>()
+        for (ids in unreadIds.chunked(SQLITE_SAFE_ID_CHUNK)) {
+            getByIds(ids).associateByTo(initialById) { it.id }
+        }
+        val conflictIds = mutableSetOf<String>()
         entries.forEach { entity ->
-            val local = getById(entity.id)
+            // A repeated ID must see any write made by its previous occurrence, even on a cache miss.
+            val local = if (unreadIds.remove(entity.id)) initialById[entity.id] else getById(entity.id)
             val tagIds = tagIdsByEntry[entity.id].orEmpty()
             val serverJson = serverJsonByEntry[entity.id] ?: serverJson(entity, tagIds)
             if (local?.syncState == SyncState.CONFLICT) {
+                conflictIds += entity.id
                 // An unresolved conflict owns the local row. Pulls may refresh only "theirs";
                 // replacing the row here would destroy the recovery copy shown in Review.
                 if (!sameServerSnapshot(local.conflictServerJson, entity, tagIds)) {
@@ -201,11 +213,13 @@ interface TimeEntryDao {
                 )
                 if (baseSnapshot?.matches(serverSnapshot) == true) return@forEach
                 upsert(local.copy(syncState = SyncState.CONFLICT, conflictServerJson = serverJson))
+                conflictIds += entity.id
                 return@forEach
             }
             upsert(entity)
             replaceTagRefs(entity.id, tagIds)
         }
+        return conflictIds
     }
 
     private fun serverJson(entity: TimeEntryEntity, tagIds: List<String>): String = conflictJson.encodeToString(
