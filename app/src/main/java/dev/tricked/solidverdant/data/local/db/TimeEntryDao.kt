@@ -11,6 +11,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Update
 import androidx.room.Upsert
 import dev.tricked.solidverdant.data.model.TimeEntry
 import dev.tricked.solidverdant.domain.inbox.rekeyInboxIssueKey
@@ -67,6 +68,9 @@ interface TimeEntryDao {
 
     @Upsert
     suspend fun upsertAll(entries: List<TimeEntryEntity>)
+
+    @Update
+    suspend fun updateExisting(entry: TimeEntryEntity): Int
 
     @Query("DELETE FROM time_entries WHERE id = :id")
     suspend fun deleteById(id: String)
@@ -203,7 +207,12 @@ interface TimeEntryDao {
                 upsert(local.copy(syncState = SyncState.CONFLICT, conflictServerJson = serverJson))
                 return@forEach
             }
-            upsert(entity)
+            if (local == null) {
+                upsert(entity)
+            } else {
+                // The row was read in this transaction. Avoid Room's failed insert on a cache hit.
+                check(updateExisting(entity) == 1)
+            }
             replaceTagRefs(entity.id, tagIds)
         }
     }
