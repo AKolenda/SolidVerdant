@@ -426,21 +426,30 @@ class StatisticsAggregatorTest {
     }
 
     @Test
-    fun `break entries are excluded from statistics`() {
+    fun `break entries are excluded from statistics and export contributors`() {
+        val day = LocalDate.parse("2026-07-01")
         val work = entry("work", "2026-07-01T09:00:00Z", end = "2026-07-01T10:00:00Z")
         val breakEntry = work.copy(id = "break", type = TimeEntryType.BREAK, projectId = null, billable = false)
-
-        val summary = compute(
-            listOf(work, breakEntry),
+        val zero = entry("zero", work.start, end = work.start)
+        val carryIn = entry("carry", "2026-06-30T23:00:00Z", end = "2026-07-01T01:00:00Z", duration = 60)
+        val prior = entry("prior", "2026-06-30T23:00:00Z", end = "2026-07-01T00:00:00Z")
+        val entries = listOf(work, breakEntry, zero, prior, carryIn, work)
+        val contributors = mutableListOf<TimeEntry>()
+        val summary = StatisticsAggregator.computeWithContributors(
+            entries,
             projects,
-            LocalDate.parse("2026-07-01"),
-            LocalDate.parse("2026-07-01"),
+            day,
+            day,
             utc,
             TrendGranularity.DAY,
+            DayOfWeek.MONDAY,
+            contributors,
         )
 
-        assertEquals(3600L, summary.totalSeconds)
-        assertEquals(1, summary.entryCount)
-        assertEquals(3600L, summary.nonBillableSeconds)
+        assertEquals(listOf(work, zero, carryIn, work), contributors)
+        assertEquals(compute(entries, projects, day, day, utc, TrendGranularity.DAY), summary)
+        assertEquals(3 * 3600L, summary.totalSeconds)
+        assertEquals(4, summary.entryCount)
+        assertEquals(3 * 3600L, summary.nonBillableSeconds)
     }
 }

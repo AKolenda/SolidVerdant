@@ -197,6 +197,18 @@ object StatisticsAggregator {
         zone: ZoneId,
         granularity: TrendGranularity,
         firstDayOfWeek: DayOfWeek,
+    ): StatisticsSummary = computeWithContributors(entries, projects, rangeStart, rangeEnd, zone, granularity, firstDayOfWeek, null)
+
+    /** Appends each original contributing row in input order when CSV export needs it. */
+    internal fun computeWithContributors(
+        entries: List<TimeEntry>,
+        projects: List<Project>,
+        rangeStart: LocalDate,
+        rangeEnd: LocalDate,
+        zone: ZoneId,
+        granularity: TrendGranularity,
+        firstDayOfWeek: DayOfWeek,
+        contributors: MutableList<TimeEntry>?,
     ): StatisticsSummary {
         val projectById = projects.associateBy { it.id }
 
@@ -208,6 +220,7 @@ object StatisticsAggregator {
         val counted = entries.mapNotNull { e ->
             if (!isWorkTimeEntry(e)) return@mapNotNull null
             val daily = clippedDailyBreakdown(e, zone, rangeStart, rangeEnd) ?: return@mapNotNull null
+            contributors?.add(e)
             Counted(daily.sumOf { it.second }, e, daily)
         }
 
