@@ -745,6 +745,10 @@ class TimeTrackingTileService : TileService() {
             return Pair(cachedProject, cachedTask)
         }
 
+        if (entry.projectId == null && entry.taskId == null) {
+            return null to null
+        }
+
         // Read the Room cache first; fall back to the network when it is empty.
         var projects = timeEntryRepository.observeProjects(entry.organizationId).first()
             .takeIf { it.isNotEmpty() }
