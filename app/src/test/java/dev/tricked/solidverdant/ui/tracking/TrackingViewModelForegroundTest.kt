@@ -9,29 +9,32 @@ package dev.tricked.solidverdant.ui.tracking
 import android.os.Looper
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
-import dev.tricked.solidverdant.data.local.AuthDataStore
 import dev.tricked.solidverdant.data.local.SettingsDataStore
 import dev.tricked.solidverdant.data.local.db.AppDatabase
 import dev.tricked.solidverdant.data.local.db.OutboxEntity
 import dev.tricked.solidverdant.data.local.db.OutboxOpType
-import dev.tricked.solidverdant.data.remote.ApiClientFactory
 import dev.tricked.solidverdant.data.remote.FakeRemoteDataSource
 import dev.tricked.solidverdant.data.repository.AuthRepository
 import dev.tricked.solidverdant.data.repository.TimeEntryRepository
 import dev.tricked.solidverdant.domain.time.TemporalPolicyProvider
 import dev.tricked.solidverdant.sync.SyncTrigger
 import dev.tricked.solidverdant.util.Clock
+import io.mockk.coEvery
+import io.mockk.mockk
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
-import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -74,7 +77,7 @@ class TrackingViewModelForegroundTest {
         viewModels.clear()
         val scopeJobs = testViewModels.mapNotNull { it.cancelScopeForTest() }
         dispatcher.scheduler.advanceUntilIdle()
-        kotlinx.coroutines.runBlocking {
+        runBlocking {
             scopeJobs.forEach { it.join() }
         }
         shadowOf(Looper.getMainLooper()).idle()
@@ -96,10 +99,8 @@ class TrackingViewModelForegroundTest {
             Json { encodeDefaults = true },
             db,
         )
-        val authRepository = AuthRepository(
-            AuthDataStore(context),
-            ApiClientFactory(OkHttpClient(), Json { ignoreUnknownKeys = true }),
-        )
+        val authRepository = mockk<AuthRepository>()
+        coEvery { authRepository.getActiveTimeEntry() } returns Result.success(null)
         return TrackingViewModel(
             authRepository = authRepository,
             settingsDataStore = settings,
@@ -112,35 +113,29 @@ class TrackingViewModelForegroundTest {
     }
 
     @Test
-    fun `two foregrounds within debounce window trigger one refresh`() = runTest(dispatcher.scheduler) {
+    fun `two foregrounds within debounce window trigger one refresh`() {
         val vm = viewModel()
-        dispatcher.scheduler.advanceUntilIdle()
         syncRequests = 0
 
         now = 100_000L
         vm.onAppForegrounded(ORG, MEMBER, refreshAll = true)
-        dispatcher.scheduler.advanceUntilIdle()
 
         now = 102_000L // within the debounce window
         vm.onAppForegrounded(ORG, MEMBER, refreshAll = true)
-        dispatcher.scheduler.advanceUntilIdle()
 
         assertEquals(1, syncRequests)
     }
 
     @Test
-    fun `foregrounds outside debounce window trigger two refreshes`() = runTest(dispatcher.scheduler) {
+    fun `foregrounds outside debounce window trigger two refreshes`() {
         val vm = viewModel()
-        dispatcher.scheduler.advanceUntilIdle()
         syncRequests = 0
 
         now = 100_000L
         vm.onAppForegrounded(ORG, MEMBER, refreshAll = true)
-        dispatcher.scheduler.advanceUntilIdle()
 
         now = 100_000L + FOREGROUND_REFRESH_DEBOUNCE_MS + 1 // past the debounce window
         vm.onAppForegrounded(ORG, MEMBER, refreshAll = true)
-        dispatcher.scheduler.advanceUntilIdle()
 
         assertEquals(2, syncRequests)
     }
@@ -204,7 +199,7 @@ class TrackingViewModelForegroundTest {
     }
 
     @Test
-    fun `failed sync is visible immediately`() = runTest(dispatcher.scheduler) {
+    fun `failed sync is visible immediately`() = runBlocking {
         db.outboxDao().insert(
             OutboxEntity(
                 opType = OutboxOpType.UPDATE,
@@ -218,10 +213,20 @@ class TrackingViewModelForegroundTest {
             ),
         )
         val vm = viewModel()
-        vm.loadAllData(ORG, MEMBER)
-
-        vm.uiState.first { it.syncOperations.isNotEmpty() }
-        assertTrue(vm.uiState.value.syncStatusVisible)
+        val firstState = withTimeout(5_000L) {
+            val observed = async(start = CoroutineStart.UNDISPATCHED) {
+                vm.uiState.first { it.syncOperations.isNotEmpty() }
+            }
+            vm.loadAllData(ORG, MEMBER)
+            // Room runs on real executors. Drain ready work on test Main without advancing the poll clock.
+            while (!observed.isCompleted) {
+                dispatcher.scheduler.runCurrent()
+                delay(10)
+            }
+            observed.await()
+        }
+        assertEquals(TimeEntryRepository.EntrySyncStatus.FAILED, firstState.syncOperations.single().status)
+        assertTrue(firstState.syncStatusVisible)
     }
 
     private companion object {

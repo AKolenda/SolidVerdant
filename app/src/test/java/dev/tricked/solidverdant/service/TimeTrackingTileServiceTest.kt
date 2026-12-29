@@ -20,6 +20,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -87,6 +88,10 @@ class TimeTrackingTileServiceTest {
 
         awaitTile(service) { state == Tile.STATE_ACTIVE && subtitle == activeEntry.description }
         assertEquals("Tracking", service.qsTile.label)
+        verify(exactly = 0) {
+            service.timeEntryRepository.observeProjects(any())
+            service.timeEntryRepository.observeTasks(any())
+        }
     }
 
     @Test
@@ -250,6 +255,8 @@ class TimeTrackingTileServiceTest {
     private fun createService(authRepository: AuthRepository): TimeTrackingTileService {
         val controller = Robolectric.buildService(TimeTrackingTileService::class.java).create()
         return controller.get().also {
+            // ShadowTileService lazily creates the tile without locking. Initialize it before IO and the test race.
+            checkNotNull(it.qsTile)
             it.authRepository = authRepository
             it.apiClientFactory = mockk<ApiClientFactory>(relaxed = true)
             it.timeEntryRepository = mockk<TimeEntryRepository>(relaxed = true) {
