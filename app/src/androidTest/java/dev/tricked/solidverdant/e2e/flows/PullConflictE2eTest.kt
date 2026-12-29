@@ -42,8 +42,9 @@ class PullConflictE2eTest {
         val pending = e2e.createOnServer(other)
         val id = requireNotNull(fixture.serverId)
         val pendingId = requireNotNull(pending.serverId)
-        e2e.launchApp()
-        TrackRobot(e2e.composeRule).waitForHistory()
+        val org = e2e.session.organizationId
+        // Await the real pull itself. The history container can mount before any rows arrive.
+        runBlocking { repository.refreshAll(org, e2e.session.membershipId).getOrThrow() }
         e2e.awaitLocalEntry(id, 15_000L) { it.syncState == SyncState.SYNCED }
         e2e.awaitLocalEntry(pendingId, 15_000L) { it.syncState == SyncState.SYNCED }
 
@@ -54,7 +55,6 @@ class PullConflictE2eTest {
         e2e.updateOnServer(original.id) { it.copy(description = "Remote") }
 
         fun pullAndCheck() = runBlocking {
-            val org = e2e.session.organizationId
             repository.refreshAll(org, e2e.session.membershipId).getOrThrow()
             val operations = repository.observeSyncOperations(org).first()
             assertEquals(
@@ -69,5 +69,8 @@ class PullConflictE2eTest {
         pullAndCheck()
         assertTrue(e2e.localEntry(fixture)?.description == "Local")
         assertTrue(e2e.serverSnapshot().entry(fixture)?.description == "Remote")
+
+        e2e.launchApp()
+        TrackRobot(e2e.composeRule).waitForHistory().assertEntryVisible("Local")
     }
 }
