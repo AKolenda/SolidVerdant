@@ -40,6 +40,8 @@ import dev.tricked.solidverdant.sync.StopPayload
 import dev.tricked.solidverdant.sync.UpdatePayload
 import dev.tricked.solidverdant.util.Clock
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
@@ -1076,6 +1078,11 @@ class TimeEntryRepository @Inject constructor(
         tagIdsByEntry: Map<String, List<String>>,
         pullStartedAtMs: Long,
     ) {
+        if (entries.isEmpty()) {
+            currentCoroutineContext().ensureActive()
+            return
+        }
+
         val bases = outboxDao.peekAll()
             .filter { it.baseSnapshotJson != null }
             .groupBy { it.timeEntryId }
