@@ -675,21 +675,22 @@ class TimeEntryRepositoryWriteTest {
             createdAtMs = 2L,
             payloadJson = "{}",
         )
-        val snapshot = ConflictSnapshot.of(
-            base.start,
-            base.end,
-            base.description,
-            base.projectId,
-            base.taskId,
-            base.billable,
-            emptyList(),
+        fun snapshotJson(entry: TimeEntry) = testJson.encodeToString(
+            ConflictSnapshot.of(
+                entry.start,
+                entry.end,
+                entry.description,
+                entry.projectId,
+                entry.taskId,
+                entry.billable,
+                entry.tags.map { it.id },
+                entry.type,
+            ),
         )
         // Only the oldest non-null base diverges, even though its operation failed permanently.
         db.outboxDao().insert(update)
-        db.outboxDao().insert(update.copy(deadLettered = true, baseSnapshotJson = testJson.encodeToString(snapshot)))
-        db.outboxDao().insert(
-            update.copy(baseSnapshotJson = testJson.encodeToString(snapshot.copy(description = server.description.orEmpty()))),
-        )
+        db.outboxDao().insert(update.copy(deadLettered = true, baseSnapshotJson = snapshotJson(base)))
+        db.outboxDao().insert(update.copy(baseSnapshotJson = snapshotJson(server)))
 
         repo2.refreshAll("org1", "member")
 
