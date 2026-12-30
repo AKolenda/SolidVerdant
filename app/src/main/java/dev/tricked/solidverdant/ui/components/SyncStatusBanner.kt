@@ -7,14 +7,13 @@
 package dev.tricked.solidverdant.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material3.MaterialTheme
@@ -49,8 +48,7 @@ import kotlinx.coroutines.delay
  * global surface.
  */
 @Composable
-fun AppStatusOverlay(syncStatus: SyncStatus, onRetrySync: () -> Unit, content: @Composable () -> Unit) {
-    val isOnline = rememberIsOnline()
+fun AppStatusBanner(syncStatus: SyncStatus, onRetrySync: () -> Unit, isOnline: Boolean = rememberIsOnline()) {
     var hasBeenOffline by remember { mutableStateOf(!isOnline) }
     var showRestored by remember { mutableStateOf(false) }
 
@@ -74,22 +72,17 @@ fun AppStatusOverlay(syncStatus: SyncStatus, onRetrySync: () -> Unit, content: @
     }
 
     // Retain the last shown status so the banner keeps its content while it
-    // slides out (status is null during the exit animation).
+    // shrinks away (status is null during the exit animation).
     var visibleStatus by remember { mutableStateOf<AppStatus?>(null) }
     LaunchedEffect(status) { if (status != null) visibleStatus = status }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        content()
-        AnimatedVisibility(
-            visible = status != null,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(Dimens.Space16),
-            enter = slideInVertically { it } + fadeIn(),
-            exit = slideOutVertically { it } + fadeOut(),
-        ) {
-            visibleStatus?.let { StatusBanner(status = it, onRetry = onRetrySync) }
-        }
+    AnimatedVisibility(
+        visible = status != null,
+        modifier = Modifier.fillMaxWidth().wrapContentWidth().padding(horizontal = Dimens.Space16, vertical = Dimens.Space8),
+        enter = expandVertically() + fadeIn(),
+        exit = shrinkVertically() + fadeOut(),
+    ) {
+        visibleStatus?.let { StatusBanner(status = it, onRetry = onRetrySync) }
     }
 }
 
@@ -142,7 +135,7 @@ private fun StatusBanner(status: AppStatus, onRetry: () -> Unit) {
             Text(
                 text = stringResource(messageRes),
                 style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(vertical = Dimens.Space8),
+                modifier = Modifier.weight(1f, fill = false).padding(vertical = Dimens.Space8),
             )
             if (showRetry) {
                 TextButton(onClick = onRetry) {

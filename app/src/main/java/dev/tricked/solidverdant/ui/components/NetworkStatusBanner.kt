@@ -27,7 +27,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * reported loss is re-confirmed after [OFFLINE_CONFIRMATION_DELAY_MS] before the
  * device is treated as offline.
  *
- * The connectivity banner itself now lives in the single [AppStatusOverlay], so
+ * The connectivity banner itself now lives in the single [AppStatusBanner], so
  * this only exposes the raw state and no longer draws a second stacked surface.
  */
 @Composable
