@@ -47,6 +47,7 @@ import okhttp3.mockwebserver.RecordedRequest
 import java.time.Instant
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -91,6 +92,7 @@ class MockSolidtimeServer {
 
     private var timeEntriesRequestsFailing = false
     private var catalogueWritesFailing = false
+    private var nextMembershipsResponseGate: CountDownLatch? = null
     private var nextTimeEntriesResponseGate: CountDownLatch? = null
     private val responseGate = ThreadLocal<CountDownLatch?>()
 
@@ -218,6 +220,10 @@ class MockSolidtimeServer {
         synchronized(lock) { catalogueWritesFailing = failing }
     }
 
+    fun delayNextMembershipsResponseUntilReleased(): CountDownLatch = CountDownLatch(1).also { gate ->
+        synchronized(lock) { nextMembershipsResponseGate = gate }
+    }
+
     /** Hold one history response until the test has completed a concurrent local edit and sync. */
     fun delayNextTimeEntriesResponseUntilReleased(): CountDownLatch = CountDownLatch(1).also { gate ->
         synchronized(lock) { nextTimeEntriesResponseGate = gate }
@@ -238,7 +244,7 @@ class MockSolidtimeServer {
             }
             responseGate.get()?.let { gate ->
                 try {
-                    gate.await()
+                    if (!gate.await(30, TimeUnit.SECONDS)) return serviceUnavailable()
                 } finally {
                     responseGate.remove()
                 }
@@ -254,8 +260,10 @@ class MockSolidtimeServer {
         method == "GET" && path == "/api/v1/users/me" ->
             ok(json.encodeToString(UserResponse(data = user)))
 
-        method == "GET" && path == "/api/v1/users/me/memberships" ->
+        method == "GET" && path == "/api/v1/users/me/memberships" -> {
+            responseGate.set(nextMembershipsResponseGate.also { nextMembershipsResponseGate = null })
             ok(json.encodeToString(MembershipsResponse(data = memberships.toList())))
+        }
 
         method == "GET" && ORGANIZATION_ITEM_REGEX.matches(path) -> {
             val organizationId = path.substringAfterLast("/")

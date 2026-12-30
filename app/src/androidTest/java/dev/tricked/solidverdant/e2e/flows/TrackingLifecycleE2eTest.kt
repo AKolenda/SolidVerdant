@@ -6,12 +6,20 @@
 
 package dev.tricked.solidverdant.e2e.flows
 
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dagger.hilt.android.testing.HiltAndroidTest
 import dev.tricked.solidverdant.e2e.BackendPortable
 import dev.tricked.solidverdant.e2e.E2eFixture
 import dev.tricked.solidverdant.e2e.E2eRule
+import dev.tricked.solidverdant.e2e.TestTags
 import dev.tricked.solidverdant.e2e.robots.TrackRobot
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -51,6 +59,37 @@ class TrackingLifecycleE2eTest {
 
         val completed = completedSnapshot.entries.firstOrNull { it.id == startedServerId }
         assertTrue("Expected the started server entry to be completed, got $completed", completed?.end != null)
+    }
+
+    @Test
+    fun startWaitsForMembershipAndDoesNotReplayAnEarlyTap() {
+        e2e.prepare(E2eFixture.Empty)
+        val mock = e2e.requireMockBackend()
+        val memberships = mock.delayNextMembershipsResponseUntilReleased()
+        val robot = TrackRobot(e2e.composeRule)
+        try {
+            e2e.launchApp()
+            robot.waitForHistory().assertStartButtonVisible()
+            e2e.composeRule.waitUntil(WAIT_MS) { mock.wasRequested("GET", "/users/me/memberships") }
+            e2e.composeRule.onNodeWithTag(TestTags.TRACK_START_BUTTON, useUnmergedTree = true)
+                .assertIsNotEnabled()
+                .performTouchInput { click() }
+            e2e.composeRule.waitForIdle()
+            assertEquals(0, e2e.pendingOutboxCount())
+            assertTrue(e2e.serverSnapshot().entries.isEmpty())
+        } finally {
+            memberships.countDown()
+        }
+
+        e2e.composeRule.waitUntil(WAIT_MS) {
+            e2e.composeRule.onAllNodes(hasTestTag(TestTags.TRACK_START_BUTTON) and isEnabled())
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        assertTrue(mock.callsMatching("POST", "/time-entries").isEmpty())
+        robot.tapStart().assertStopButtonVisible()
+        val started = e2e.awaitServer(WAIT_MS, driveSync = true) { it.activeEntry != null }
+        assertEquals(e2e.session.organizationId, requireNotNull(started.activeEntry).organizationId)
+        assertEquals(1, mock.callsMatching("POST", "/time-entries").size)
     }
 
     @Test
