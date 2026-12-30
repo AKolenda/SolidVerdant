@@ -57,6 +57,7 @@ fun FavoriteTemplatesRow(
     tags: List<Tag>,
     onStart: (TemplateStart) -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     if (templates.isEmpty()) return
 
@@ -82,6 +83,7 @@ fun FavoriteTemplatesRow(
                 val startDesc = stringResource(R.string.templates_start_content_desc, label)
                 val warnDesc = stringResource(R.string.templates_unavailable_content_desc)
                 AssistChip(
+                    enabled = enabled,
                     onClick = {
                         val placeholders = TemplatePlaceholders.extract(template.description)
                         if (placeholders.isEmpty() && !resolution.hasIssues) {
@@ -128,6 +130,7 @@ fun FavoriteTemplatesRow(
         TemplateStartDialog(
             template = template,
             resolution = resolution,
+            enabled = enabled,
             onStart = { start ->
                 onStart(start)
                 pending = null
@@ -145,6 +148,7 @@ fun FavoriteTemplatesRow(
 private fun TemplateStartDialog(
     template: EntryTemplate,
     resolution: TemplateResolution,
+    enabled: Boolean,
     onStart: (TemplateStart) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -182,10 +186,13 @@ private fun TemplateStartDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = {
-                val filled = TemplatePlaceholders.fill(template.description, values.toMap())
-                onStart(resolution.toStart(description = filled))
-            }) {
+            TextButton(
+                enabled = enabled,
+                onClick = {
+                    val filled = TemplatePlaceholders.fill(template.description, values.toMap())
+                    onStart(resolution.toStart(description = filled))
+                },
+            ) {
                 Text(stringResource(confirmRes), fontWeight = FontWeight.SemiBold)
             }
         },

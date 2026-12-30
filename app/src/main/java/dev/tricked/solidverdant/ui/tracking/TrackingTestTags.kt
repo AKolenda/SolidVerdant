@@ -17,6 +17,7 @@ object TrackingTestTags {
     const val HISTORY_LIST = "track_history_list"
     const val ENTRY_ROW = "track_entry_row"
     const val START_BUTTON = "track_start_button"
+    const val RESUME_BUTTON = "track_resume_button"
     const val STOP_BUTTON = "track_stop_button"
     const val RESET_FIELDS_BUTTON = "track_reset_fields_button"
     const val SETTINGS_BUTTON = "track_settings_button"

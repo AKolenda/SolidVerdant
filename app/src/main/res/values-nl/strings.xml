@@ -159,6 +159,7 @@
     <string name="tags">Tags</string>
     <string name="error">Fout</string>
     <string name="start">Starten</string>
+    <string name="timer_identity_required">Om een timer te starten of te hervatten zijn je account- en organisatiegegevens nodig.</string>
     <string name="stop">Stoppen</string>
 
     <!-- Project Selection -->

@@ -149,6 +149,7 @@
     <string name="tags">タグ</string>
     <string name="error">エラー</string>
     <string name="start">開始</string>
+    <string name="timer_identity_required">タイマーの開始や再開にはアカウントと組織の情報が必要です。</string>
     <string name="stop">停止</string>
 
     <!-- Project Selection -->

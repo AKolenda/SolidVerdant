@@ -161,6 +161,7 @@
     <string name="tags">Tags</string>
     <string name="error">Error</string>
     <string name="start">Start</string>
+    <string name="timer_identity_required">Starting or resuming a timer requires account and organization details.</string>
     <string name="stop">Stop</string>
 
     <!-- Project Selection -->
