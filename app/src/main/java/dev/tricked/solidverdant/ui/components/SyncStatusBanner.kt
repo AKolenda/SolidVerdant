@@ -12,7 +12,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentWidth
@@ -89,6 +90,7 @@ fun AppStatusBanner(syncStatus: SyncStatus, onRetrySync: () -> Unit, isOnline: B
 private enum class AppStatus { Offline, SyncError, Restored }
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 private fun StatusBanner(status: AppStatus, onRetry: () -> Unit) {
     val container: Color
     val onContainer: Color
@@ -122,20 +124,19 @@ private fun StatusBanner(status: AppStatus, onRetry: () -> Unit) {
         shadowElevation = 6.dp,
         modifier = Modifier.wrapContentWidth(),
     ) {
-        Row(
+        FlowRow(
             modifier = Modifier.padding(
                 start = Dimens.Space16,
                 end = if (showRetry) Dimens.Space8 else Dimens.Space16,
                 top = Dimens.Space4,
                 bottom = Dimens.Space4,
             ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Dimens.Space8),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.Space8, Alignment.End),
         ) {
             Text(
                 text = stringResource(messageRes),
                 style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.weight(1f, fill = false).padding(vertical = Dimens.Space8),
+                modifier = Modifier.align(Alignment.CenterVertically).padding(vertical = Dimens.Space8),
             )
             if (showRetry) {
                 TextButton(onClick = onRetry) {
