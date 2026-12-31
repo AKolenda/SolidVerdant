@@ -39,7 +39,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import java.time.Instant
@@ -48,6 +47,8 @@ import java.time.Instant
 @RunWith(RobolectricTestRunner::class)
 @Suppress("LargeClass")
 class TimeTrackingNotificationServiceActionTest {
+
+    private val services = NotificationServices()
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val notificationManager = context.getSystemService(NotificationManager::class.java)
@@ -98,7 +99,11 @@ class TimeTrackingNotificationServiceActionTest {
 
     @After
     fun tearDown() {
-        Dispatchers.resetMain()
+        try {
+            services.destroyAll()
+        } finally {
+            Dispatchers.resetMain()
+        }
     }
 
     @Test
@@ -112,9 +117,7 @@ class TimeTrackingNotificationServiceActionTest {
             Result.failure(RuntimeException("test cancellation"))
         }
 
-        val service = Robolectric.buildService(TimeTrackingNotificationService::class.java)
-            .create()
-            .get()
+        val service = services.create()
             .also { it.authRepository = authRepository }
 
         service.onStartCommand(actionIntent(TimeTrackingNotificationService.ACTION_PAUSE_TRACKING), 0, 1)
@@ -548,9 +551,7 @@ class TimeTrackingNotificationServiceActionTest {
             RuntimeException("test network failure"),
         )
 
-        val service = Robolectric.buildService(TimeTrackingNotificationService::class.java)
-            .create()
-            .get()
+        val service = services.create()
             .also { it.authRepository = authRepository }
 
         service.onStartCommand(actionIntent(TimeTrackingNotificationService.ACTION_PAUSE_TRACKING), 0, 1)
@@ -566,9 +567,7 @@ class TimeTrackingNotificationServiceActionTest {
             RuntimeException("test network failure"),
         )
 
-        val service = Robolectric.buildService(TimeTrackingNotificationService::class.java)
-            .create()
-            .get()
+        val service = services.create()
             .also { it.authRepository = authRepository }
         val resumeIntent = actionIntent(TimeTrackingNotificationService.ACTION_RESUME_TRACKING)
 
@@ -974,9 +973,7 @@ class TimeTrackingNotificationServiceActionTest {
         this.action = action
     }
 
-    private fun createService(authRepository: AuthRepository) = Robolectric.buildService(TimeTrackingNotificationService::class.java)
-        .create()
-        .get()
+    private fun createService(authRepository: AuthRepository) = services.create()
         .also {
             it.authRepository = authRepository
             it.settingsDataStore = mockk<SettingsDataStore>(relaxed = true) {
@@ -986,18 +983,14 @@ class TimeTrackingNotificationServiceActionTest {
         }
 
     private fun trackingActionIntent(actionLabel: Int): Intent {
-        val service = Robolectric.buildService(TimeTrackingNotificationService::class.java)
-            .create()
-            .get()
+        val service = services.create()
         service.onStartCommand(startTrackingIntent(), 0, 1)
         val notification = checkNotNull(shadowOf(service).lastForegroundNotification)
         return notificationActionIntent(notification, actionLabel)
     }
 
     private fun pausedActionIntent(actionLabel: Int): Intent {
-        val service = Robolectric.buildService(TimeTrackingNotificationService::class.java)
-            .create()
-            .get()
+        val service = services.create()
         service.onStartCommand(startTrackingIntent(), 0, 1)
         service.onStartCommand(actionIntent(TimeTrackingNotificationService.ACTION_SHOW_PAUSED), 0, 2)
         val notification = checkNotNull(shadowOf(notificationManager).getNotification(NOTIFICATION_ID))

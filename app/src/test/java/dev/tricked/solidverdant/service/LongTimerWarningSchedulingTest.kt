@@ -30,13 +30,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class LongTimerWarningSchedulingTest {
+
+    private val services = NotificationServices()
 
     private lateinit var context: Context
 
@@ -52,7 +53,11 @@ class LongTimerWarningSchedulingTest {
 
     @After
     fun tearDown() {
-        Dispatchers.resetMain()
+        try {
+            services.destroyAll()
+        } finally {
+            Dispatchers.resetMain()
+        }
     }
 
     @Test
@@ -110,11 +115,9 @@ class LongTimerWarningSchedulingTest {
     @Test
     fun fresh_service_process_schedules_warning_for_same_entry() {
         val entryStart = System.currentTimeMillis()
-        val firstController = Robolectric.buildService(TimeTrackingNotificationService::class.java).create()
-        firstController.get().settingsDataStore = fakeSettingsDataStore()
-        firstController.get().onStartCommand(startIntent(entryStart), 0, 1)
+        createService().onStartCommand(startIntent(entryStart), 0, 1)
         val originalWorkId = currentWarningWorkId()
-        firstController.destroy()
+        services.destroyAll()
 
         val restoredService = createService()
         restoredService.onStartCommand(startIntent(entryStart), 0, 2)
@@ -131,9 +134,7 @@ class LongTimerWarningSchedulingTest {
         putExtra(TimeTrackingNotificationService.EXTRA_DESCRIPTION, description)
     }
 
-    private fun createService() = Robolectric.buildService(TimeTrackingNotificationService::class.java)
-        .create()
-        .get()
+    private fun createService() = services.create()
         .also { it.settingsDataStore = fakeSettingsDataStore() }
 
     private fun fakeSettingsDataStore() = mockk<SettingsDataStore>(relaxed = true) {
