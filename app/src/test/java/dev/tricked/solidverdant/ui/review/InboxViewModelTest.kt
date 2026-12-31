@@ -6,6 +6,7 @@
 
 package dev.tricked.solidverdant.ui.review
 
+import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import dev.tricked.solidverdant.data.local.AuthDataStore
 import dev.tricked.solidverdant.data.local.SettingsDataStore
@@ -28,9 +29,11 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.job
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -58,9 +61,20 @@ class InboxViewModelTest {
 
     private val zone: ZoneId = ZoneId.of("UTC")
 
+    private val viewModels = mutableListOf<InboxViewModel>()
+
     @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
 
-    @After fun tearDown() = Dispatchers.resetMain()
+    @After
+    fun tearDown() {
+        try {
+            runTest {
+                viewModels.forEach { it.viewModelScope.coroutineContext.job.cancelAndJoin() }
+            }
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
 
     // The preferences DataStore is file-backed and shared (per name) across test methods in the same
     // Robolectric context; clear it so each case starts from a fresh (unchosen) horizon.
@@ -141,7 +155,7 @@ class InboxViewModelTest {
             syncTrigger = syncTrigger,
             clock = clock,
             temporalPolicyProvider = policyProvider,
-        )
+        ).also { viewModels += it }
     }
 
     @Test
@@ -282,7 +296,7 @@ class InboxViewModelTest {
                 override fun nowMs() = NOW_MS
             },
             temporalPolicyProvider = policyProvider,
-        )
+        ).also { viewModels += it }
 
         viewModel.awaitState { it.organizationId == "org1" && !it.isLoading }
         cachedAuth = cachedAuth.copy(currentMembershipId = "m2")
