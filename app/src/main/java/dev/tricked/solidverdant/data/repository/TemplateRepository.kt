@@ -141,10 +141,10 @@ class TemplateRepository @Inject constructor(
     ): EntryTemplate {
         val ownerEndpoint = authDataStore.endpoint.first()
         val ownerUserId = currentUserId()
-        val existing = ownerUserId?.let {
-            templateDao.observeTemplates(organizationId, ownerEndpoint, it).first()
-        } ?: emptyList()
-        val nextOrder = (existing.maxOfOrNull { it.sortOrder } ?: -1) + 1
+        val maxOrder = ownerUserId?.let {
+            templateDao.maxSortOrder(organizationId, ownerEndpoint, it)
+        }
+        val nextOrder = (maxOrder ?: -1) + 1
         val template = EntryTemplate(
             id = "template-" + UUID.randomUUID().toString(),
             organizationId = organizationId,

@@ -28,6 +28,12 @@ interface TemplateDao {
     )
     fun observeTemplates(orgId: String, endpoint: String, userId: String): Flow<List<TemplateEntity>>
 
+    @Query(
+        "SELECT MAX(sortOrder) FROM entry_templates WHERE organizationId = :orgId " +
+            "AND ownerEndpoint = :endpoint AND ownerUserId = :userId",
+    )
+    suspend fun maxSortOrder(orgId: String, endpoint: String, userId: String): Int?
+
     /**
      * Stamp the current account onto legacy templates that predate ownership tracking (all
      * pre-v6 rows have NULL owners). Runs once at login: a subsequent claim by a different account

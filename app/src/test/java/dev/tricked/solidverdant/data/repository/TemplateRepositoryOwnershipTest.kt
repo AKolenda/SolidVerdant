@@ -73,9 +73,15 @@ class TemplateRepositoryOwnershipTest {
         assertEquals(listOf("a-userA"), visible)
     }
 
-    @Test fun create_stamps_current_owner() = runTest {
+    @Test fun create_stamps_current_owner_and_appends_within_scope() = runTest {
         val ep = "https://a.example"
         loginAs(ep, "userA")
+        dao.upsert(row("favorite", "org", ep, "userA").copy(isFavorite = true, sortOrder = 7))
+        dao.upsert(row("regular", "org", ep, "userA").copy(sortOrder = 2))
+        dao.upsert(row("other-org", "other", ep, "userA").copy(sortOrder = 8))
+        dao.upsert(row("other-user", "org", ep, "userB").copy(sortOrder = 9))
+        dao.upsert(row("other-endpoint", "org", "https://b.example", "userA").copy(sortOrder = 10))
+        dao.upsert(row("legacy", "org", null, null).copy(sortOrder = 11))
 
         val created = repo.createTemplate(
             organizationId = "org",
@@ -91,6 +97,7 @@ class TemplateRepositoryOwnershipTest {
         val persisted = dao.getById(created.id)!!
         assertEquals(ep, persisted.ownerEndpoint)
         assertEquals("userA", persisted.ownerUserId)
+        assertEquals(8, persisted.sortOrder)
     }
 
     @Test fun claim_stamps_null_rows_exactly_once() = runTest {
