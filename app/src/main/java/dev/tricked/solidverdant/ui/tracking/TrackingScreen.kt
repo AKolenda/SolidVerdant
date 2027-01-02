@@ -339,6 +339,9 @@ fun TrackingScreen(
     val scope = rememberCoroutineScope()
     val wideHistoryListState = rememberLazyListState()
     val compactListState = rememberLazyListState()
+    // Track can appear before the user and membership required by the start callbacks.
+    val timerIdentityReady = user != null && currentMembership != null
+    val quickStartEnabled = timerIdentityReady && !uiState.isMutating
     val routineSyncInProgress = uiState.isLoading || uiState.isRefreshing || uiState.syncOperations.any { operation ->
         operation.status == TimeEntryRepository.EntrySyncStatus.PENDING ||
             operation.status == TimeEntryRepository.EntrySyncStatus.RETRYING
@@ -899,9 +902,12 @@ fun TrackingScreen(
                 onRefresh = onRefresh,
                 modifier = Modifier.padding(paddingValues)
             ) {
-                val serverLastEntry = remember(uiState.timeEntries) {
+                val serverLastEntry = remember(uiState.timeEntries, currentMembership?.organizationId) {
                     uiState.timeEntries
-                        .filter { isCompletedTimeEntry(it) && !it.description.isNullOrBlank() }
+                        .filter {
+                            it.organizationId == currentMembership?.organizationId &&
+                                isCompletedTimeEntry(it) && !it.description.isNullOrBlank()
+                        }
                         .maxByOrNull { it.start }
                 }
                 val lastEntry = remember(serverLastEntry, uiState.cachedContinueEntry, currentMembership) {
@@ -998,6 +1004,7 @@ fun TrackingScreen(
                             val elapsed by elapsedSeconds.collectAsState()
                             TrackingControls(
                                 uiState = uiState,
+                                timerIdentityReady = timerIdentityReady,
                                 elapsedSeconds = elapsed,
                                 onDescriptionChange = onDescriptionChange,
                                 onProjectChange = onProjectChange,
@@ -1034,23 +1041,28 @@ fun TrackingScreen(
                             }
                         }
                         if (!uiState.isTracking && !uiState.isPaused &&
+                            currentMembership != null && templateState.organizationId == currentMembership.organizationId &&
                             templateState.quickStart.isNotEmpty()
                         ) {
                             item(key = "favorites_quick_start") {
-                                FavoriteTemplatesRow(
-                                    templates = templateState.quickStart,
-                                    projects = templateState.projects,
-                                    tasks = templateState.tasks,
-                                    tags = templateState.tags,
-                                    onStart = { start ->
-                                        onDescriptionChange(start.description ?: "")
-                                        onProjectChange(start.projectId)
-                                        onTaskChange(start.taskId)
-                                        onTagsChange(start.tagIds)
-                                        onBillableChange(start.billable)
-                                        onStartTracking()
-                                    },
-                                )
+                                // Don't carry a pending template confirmation into a different account.
+                                androidx.compose.runtime.key(user?.id, currentMembership.id) {
+                                    FavoriteTemplatesRow(
+                                        templates = templateState.quickStart,
+                                        projects = templateState.projects,
+                                        tasks = templateState.tasks,
+                                        tags = templateState.tags,
+                                        enabled = quickStartEnabled,
+                                        onStart = { start ->
+                                            onDescriptionChange(start.description ?: "")
+                                            onProjectChange(start.projectId)
+                                            onTaskChange(start.taskId)
+                                            onTagsChange(start.tagIds)
+                                            onBillableChange(start.billable)
+                                            onStartTracking()
+                                        },
+                                    )
+                                }
                             }
                         }
                         if (!uiState.isTracking && !uiState.isPaused && lastEntry != null) {
@@ -1058,6 +1070,7 @@ fun TrackingScreen(
                                 ContinueLastEntryButton(
                                     entry = lastEntry,
                                     projects = uiState.projects,
+                                    enabled = quickStartEnabled,
                                     onContinue = {
                                         onDescriptionChange(lastEntry.description ?: "")
                                         onProjectChange(lastEntry.projectId)
@@ -1976,6 +1989,7 @@ private fun HistoryLoadingEntry(index: Int) {
 @Suppress("LongMethod")
 internal fun TrackingControls(
     uiState: TrackingUiState,
+    timerIdentityReady: Boolean = true,
     elapsedSeconds: Long = 0L,
     onDescriptionChange: (String) -> Unit,
     onProjectChange: (String?) -> Unit,
@@ -2132,6 +2146,14 @@ internal fun TrackingControls(
                 )
             }
 
+            if (!uiState.isTracking && !timerIdentityReady) {
+                Text(
+                    text = stringResource(R.string.timer_identity_required),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
             // Action buttons
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -2212,8 +2234,8 @@ internal fun TrackingControls(
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             onResume()
                         },
-                        modifier = Modifier.weight(1f),
-                        enabled = !uiState.isMutating,
+                        modifier = Modifier.weight(1f).testTag(TrackingTestTags.RESUME_BUTTON),
+                        enabled = timerIdentityReady && !uiState.isMutating,
                         contentPadding = PaddingValues(horizontal = Dimens.Space8),
                         shape = RoundedCornerShape(8.dp)
                     ) {
@@ -2264,7 +2286,7 @@ internal fun TrackingControls(
                             onStart()
                         },
                         modifier = Modifier.fillMaxWidth().testTag(TrackingTestTags.START_BUTTON),
-                        enabled = !uiState.isMutating,
+                        enabled = timerIdentityReady && !uiState.isMutating,
                         shape = RoundedCornerShape(8.dp)
                     ) {
                         Icon(
@@ -2289,6 +2311,7 @@ internal fun TrackingControls(
 private fun ContinueLastEntryButton(
     entry: TimeEntry,
     projects: List<Project>,
+    enabled: Boolean,
     onContinue: () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
@@ -2300,6 +2323,7 @@ private fun ContinueLastEntryButton(
             onContinue()
         },
         modifier = Modifier.fillMaxWidth().testTag(TrackingTestTags.CONTINUE_BUTTON),
+        enabled = enabled,
         shape = RoundedCornerShape(8.dp)
     ) {
         Icon(
