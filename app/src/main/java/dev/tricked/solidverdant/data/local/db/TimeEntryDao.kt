@@ -56,7 +56,10 @@ interface TimeEntryDao {
     @Query(ACTIVE_ENTRY)
     suspend fun getActive(orgId: String): TimeEntryEntity?
 
-    @Query("SELECT EXISTS(SELECT 1 FROM time_entries WHERE $ACTIVE AND $PENDING_WRITE)")
+    @Query(
+        "SELECT CASE WHEN EXISTS(SELECT 1 FROM outbox) " +
+            "THEN EXISTS(SELECT 1 FROM time_entries WHERE $ACTIVE AND $PENDING_WRITE) ELSE 0 END",
+    )
     suspend fun hasPendingActiveWrite(orgId: String): Boolean
 
     @Query("SELECT * FROM time_entries WHERE organizationId = :orgId AND syncState = 'CONFLICT' ORDER BY start DESC")
