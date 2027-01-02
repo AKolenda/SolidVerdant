@@ -651,8 +651,17 @@ class TimeEntryRepositoryWriteTest {
             end = "2026-07-07T09:00:00Z",
             description = "before",
         )
-        val server = base.copy(description = "changed on web")
-        val fake = FakeRemoteDataSource(entries = listOf(server))
+        val server = base.copy(
+            description = "changed on web",
+            duration = 3600,
+            taskId = "task",
+            projectId = "project",
+            tags = listOf(Tag("second"), Tag("first")),
+            billable = true,
+            type = TimeEntryType.BREAK,
+        )
+        // Duration is absent from conflict comparisons. Only the last copy has the full snapshot.
+        val fake = FakeRemoteDataSource(entries = listOf(server.copy(duration = null, tags = emptyList()), server))
         val repo2 =
             TimeEntryRepository(
                 db.timeEntryDao(),
@@ -695,7 +704,7 @@ class TimeEntryRepositoryWriteTest {
         assertEquals(SyncState.CONFLICT, stored?.syncState)
         assertEquals("mine", stored?.description)
         assertTrue(db.outboxDao().peekAll().isEmpty())
-        assertTrue(stored?.conflictServerJson?.contains("changed on web") == true)
+        assertEquals(testJson.encodeToString(server), stored?.conflictServerJson)
     }
 
     @Test fun refresh_keeps_pending_edit_when_server_still_matches_base() = runTest {
