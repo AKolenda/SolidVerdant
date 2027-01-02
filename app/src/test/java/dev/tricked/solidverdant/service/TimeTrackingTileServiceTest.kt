@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Looper
 import android.service.quicksettings.Tile
+import android.service.quicksettings.TileService
 import androidx.test.core.app.ApplicationProvider
 import dev.tricked.solidverdant.data.local.SettingsDataStore
 import dev.tricked.solidverdant.data.model.TimeEntry
@@ -21,13 +22,11 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -37,11 +36,26 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ServiceController
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowService
+import org.robolectric.util.ReflectionHelpers
 import java.util.concurrent.atomic.AtomicInteger
 
-@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
+@Config(shadows = [TimeTrackingTileServiceTest.TileServiceShadow::class])
 class TimeTrackingTileServiceTest {
+
+    // Robolectric 4.16's ShadowTileService is missing the ShadowService lifecycle used by onDestroy.
+    @Implements(TileService::class)
+    class TileServiceShadow : ShadowService() {
+        private val tile = ReflectionHelpers.callConstructor(Tile::class.java)
+
+        @Implementation
+        protected fun getQsTile(): Tile = tile
+    }
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val activeEntry = TimeEntry(
@@ -52,15 +66,16 @@ class TimeTrackingTileServiceTest {
         organizationId = "organization-id",
     )
 
+    private var controller: ServiceController<TimeTrackingTileService>? = null
+
     @Before
     fun setUp() {
-        Dispatchers.setMain(Dispatchers.Unconfined)
         context.getSharedPreferences(TILE_PREFS, Context.MODE_PRIVATE).edit().clear().commit()
     }
 
     @After
     fun tearDown() {
-        Dispatchers.resetMain()
+        controller?.destroy()
     }
 
     @Test
@@ -122,8 +137,12 @@ class TimeTrackingTileServiceTest {
 
         requestRefresh()
 
-        awaitTile(service) { state == Tile.STATE_ACTIVE && subtitle == "Tap to stop" }
         coVerify(timeout = TIMEOUT_MS, exactly = 2) { authRepository.getActiveTimeEntry() }
+        // The cached tile is already active. Wait for both the refresh and its UI updates.
+        val scope = ReflectionHelpers.getField<CoroutineScope>(service, "serviceScope")
+        awaitCondition { scope.coroutineContext.job.children.none() }
+        assertEquals(Tile.STATE_ACTIVE, service.qsTile.state)
+        assertEquals("Tap to stop", service.qsTile.subtitle)
     }
 
     @Test
@@ -248,8 +267,9 @@ class TimeTrackingTileServiceTest {
     }
 
     private fun createService(authRepository: AuthRepository): TimeTrackingTileService {
-        val controller = Robolectric.buildService(TimeTrackingTileService::class.java).create()
-        return controller.get().also {
+        val service = Robolectric.buildService(TimeTrackingTileService::class.java).create()
+        controller = service
+        return service.get().also {
             it.authRepository = authRepository
             it.apiClientFactory = mockk<ApiClientFactory>(relaxed = true)
             it.timeEntryRepository = mockk<TimeEntryRepository>(relaxed = true) {
