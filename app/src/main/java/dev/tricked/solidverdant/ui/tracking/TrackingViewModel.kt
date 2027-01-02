@@ -200,7 +200,6 @@ data class TrackingUiState(
     val isPaused: Boolean = false,
     val currentTimeEntry: TimeEntry? = null,
     val timeEntries: List<TimeEntry> = emptyList(),
-    val overlapCount: Int = 0,
     val hasLoadedTimeEntries: Boolean = false,
     val isLoadingMoreTimeEntries: Boolean = false,
     val hasMoreTimeEntries: Boolean = false,
@@ -269,7 +268,6 @@ class TrackingViewModel @Inject constructor(
                 isTracking = cached.activeEntry != null,
                 currentTimeEntry = cached.activeEntry,
                 timeEntries = cached.timeEntries,
-                overlapCount = cached.overlapCount,
                 hasLoadedTimeEntries = true,
                 cachedContinueEntry = cached.timeEntries
                     .firstOrNull { isCompletedTimeEntry(it) && !it.description.isNullOrBlank() }
@@ -568,18 +566,15 @@ class TrackingViewModel @Inject constructor(
                     active = active,
                 )
             }.distinctUntilChanged().map { data ->
-                // Per-emission analysis is O(n) over the full entry window; flowOn(Default) below
-                // keeps it (plus combine's TrackingData construction and the equality checks of
-                // distinctUntilChanged) off the main thread so a Room emission burst cannot
-                // produce a long frame mid-scroll.
+                // flowOn(Default) keeps the full-window continue-entry scan, combine and
+                // distinctUntilChanged equality checks off the main thread during Room bursts.
                 CollectedTracking(
                     data = data,
-                    overlapCount = EntryTrustRules.overlapCount(data.entries),
                     continueEntry = data.entries
                         .filter { isCompletedTimeEntry(it) && !it.description.isNullOrBlank() }
                         .maxByOrNull { it.start },
                 )
-            }.flowOn(Dispatchers.Default).conflate().collect { (data, overlapCount, continueEntry) ->
+            }.flowOn(Dispatchers.Default).conflate().collect { (data, continueEntry) ->
                 val active = activePollOverrideFor(organizationId, data.active)
                 val currentState = _uiState.value
                 val activeChanged = active?.id != lastCollectedActiveId || active?.start != currentState.currentTimeEntry?.start
@@ -605,7 +600,6 @@ class TrackingViewModel @Inject constructor(
                 }
                 val nextState = currentState.copy(
                     timeEntries = displayedEntries,
-                    overlapCount = overlapCount,
                     projects = data.projects,
                     tasks = data.tasks,
                     tags = data.tags,
@@ -673,7 +667,6 @@ class TrackingViewModel @Inject constructor(
                             tasks = data.tasks,
                             tags = data.tags,
                             activeEntry = active,
-                            overlapCount = overlapCount,
                         ),
                     )
                     _hasSnapshot.value = true
@@ -735,7 +728,6 @@ class TrackingViewModel @Inject constructor(
             isTracking = false,
             currentTimeEntry = null,
             timeEntries = emptyList(),
-            overlapCount = 0,
             hasLoadedTimeEntries = false,
             isLoadingMoreTimeEntries = false,
             hasMoreTimeEntries = false,
@@ -824,8 +816,8 @@ class TrackingViewModel @Inject constructor(
         val active: TimeEntry?,
     )
 
-    /** [TrackingData] plus the derived values computed off the main thread. */
-    private data class CollectedTracking(val data: TrackingData, val overlapCount: Int, val continueEntry: TimeEntry?)
+    /** [TrackingData] plus the continue entry selected off the main thread. */
+    private data class CollectedTracking(val data: TrackingData, val continueEntry: TimeEntry?)
 
     /**
      * Keep notification state in sync with timers started or stopped on another device while
