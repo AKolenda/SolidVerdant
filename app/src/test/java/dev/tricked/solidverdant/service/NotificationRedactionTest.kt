@@ -13,13 +13,13 @@ import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
 import dev.tricked.solidverdant.R
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 
@@ -47,6 +47,11 @@ import org.robolectric.Shadows.shadowOf
 @RunWith(RobolectricTestRunner::class)
 class NotificationRedactionTest {
 
+    private val services = NotificationServices()
+
+    @After
+    fun tearDown() = services.destroyAll()
+
     private val secretDescription = "secret client work"
     private val secretProject = "ProjectX"
     private val secretTask = "confidential-task"
@@ -64,8 +69,7 @@ class NotificationRedactionTest {
 
     @Test
     fun tracking_notification_is_private_with_redacted_public_version() {
-        val controller = Robolectric.buildService(TimeTrackingNotificationService::class.java)
-        val service = controller.create().get()
+        val service = services.create()
 
         service.onStartCommand(startTrackingIntent(), 0, 1)
 
@@ -102,8 +106,7 @@ class NotificationRedactionTest {
 
     @Test
     fun paused_notification_public_version_is_also_redacted() {
-        val controller = Robolectric.buildService(TimeTrackingNotificationService::class.java)
-        val service = controller.create().get()
+        val service = services.create()
 
         // Start tracking first so there is an active entry to pause.
         service.onStartCommand(startTrackingIntent(), 0, 1)
@@ -140,8 +143,7 @@ class NotificationRedactionTest {
 
     @Test
     fun paused_notification_mutation_actions_are_foreground_services_with_entry_context() {
-        val controller = Robolectric.buildService(TimeTrackingNotificationService::class.java)
-        val service = controller.create().get()
+        val service = services.create()
 
         service.onStartCommand(startTrackingIntent(), 0, 1)
         val activeNotification = checkNotNull(shadowOf(service).lastForegroundNotification)
@@ -184,8 +186,7 @@ class NotificationRedactionTest {
 
     @Test
     fun long_timer_keep_running_action_is_a_foreground_service_with_entry_context() {
-        val controller = Robolectric.buildService(TimeTrackingNotificationService::class.java)
-        val service = controller.create().get()
+        val service = services.create()
 
         val startIntent = startTrackingIntent()
         service.onStartCommand(startIntent, 0, 1)
@@ -221,8 +222,7 @@ class NotificationRedactionTest {
 
     @Test
     fun keep_running_action_restores_active_foreground_notification_on_a_fresh_service() {
-        val firstController = Robolectric.buildService(TimeTrackingNotificationService::class.java)
-        val firstService = firstController.create().get()
+        val firstService = services.create()
         val startIntent = startTrackingIntent()
         firstService.onStartCommand(startIntent, 0, 1)
         firstService.onStartCommand(
@@ -247,9 +247,7 @@ class NotificationRedactionTest {
         }
         val keepRunningIntent = checkNotNull(shadowOf(keepRunningAction.actionIntent).savedIntent)
 
-        val restoredService = Robolectric.buildService(TimeTrackingNotificationService::class.java)
-            .create()
-            .get()
+        val restoredService = services.create()
         restoredService.onStartCommand(keepRunningIntent, 0, 1)
 
         val restoredNotification = checkNotNull(shadowOf(restoredService).lastForegroundNotification)
