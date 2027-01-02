@@ -1100,7 +1100,7 @@ class TimeEntryRepository @Inject constructor(
             )
         }
         database.withTransaction {
-            timeEntryDao.applyServerEntries(
+            val conflictIds = timeEntryDao.applyServerEntries(
                 entries = entries,
                 tagIdsByEntry = tagIdsByEntry,
                 baseSnapshotsByEntry = bases,
@@ -1110,7 +1110,7 @@ class TimeEntryRepository @Inject constructor(
             // Pull-side conflicts no longer have a meaningful queued write. Clear them in the
             // same transaction so Review immediately becomes the sole recovery surface.
             entries.forEach { entity ->
-                if (timeEntryDao.getById(entity.id)?.syncState == SyncState.CONFLICT) {
+                if (entity.id in conflictIds) {
                     outboxDao.deleteByTimeEntryId(entity.id)
                 }
             }
