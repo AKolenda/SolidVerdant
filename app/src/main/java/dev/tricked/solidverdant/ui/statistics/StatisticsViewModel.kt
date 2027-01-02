@@ -182,6 +182,7 @@ class StatisticsViewModel @Inject constructor(
         val summary: StatisticsSummary,
         val comparison: PeriodComparison?,
         val filtered: List<TimeEntry>,
+        val exportEntries: List<TimeEntry>,
         val estimates: List<EstimateProgress>,
     )
 
@@ -291,7 +292,8 @@ class StatisticsViewModel @Inject constructor(
                             val orgName = resolveOrgName(orgId)
                             val computed = withContext(Dispatchers.Default) {
                                 val filtered = StatisticsAggregator.applyFilters(entries, catalog.projects, filters)
-                                val current = StatisticsAggregator.compute(
+                                val exportEntries = mutableListOf<TimeEntry>()
+                                val current = StatisticsAggregator.computeWithContributors(
                                     entries = filtered,
                                     projects = catalog.projects,
                                     rangeStart = resolved.start,
@@ -299,6 +301,7 @@ class StatisticsViewModel @Inject constructor(
                                     zone = zone,
                                     granularity = granularityFor(resolved),
                                     firstDayOfWeek = policy.firstDayOfWeek,
+                                    contributors = exportEntries,
                                 )
                                 val prior = StatisticsAggregator.compute(
                                     entries = filtered,
@@ -310,20 +313,16 @@ class StatisticsViewModel @Inject constructor(
                                     firstDayOfWeek = policy.firstDayOfWeek,
                                 )
                                 val estimates = StatisticsAggregator.projectEstimateProgress(catalog.projects, filters)
-                                EstimateComputation(current, computeComparison(current, prior, previous), filtered, estimates)
-                            }
-                            val exportEntries = withContext(Dispatchers.Default) {
-                                computed.filtered.filter {
-                                    StatisticsAggregator.clippedSeconds(
-                                        it,
-                                        zone,
-                                        resolved.start,
-                                        resolved.endInclusive,
-                                    ) != null
-                                }
+                                EstimateComputation(
+                                    summary = current,
+                                    comparison = computeComparison(current, prior, previous),
+                                    filtered = filtered,
+                                    exportEntries = exportEntries,
+                                    estimates = estimates,
+                                )
                             }
                             exportInput = ExportInput(
-                                entries = exportEntries,
+                                entries = computed.exportEntries,
                                 catalog = catalog,
                                 rangeStart = resolved.start,
                                 rangeEnd = resolved.endInclusive,
