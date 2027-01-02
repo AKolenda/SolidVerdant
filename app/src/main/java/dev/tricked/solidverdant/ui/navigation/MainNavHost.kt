@@ -50,6 +50,7 @@ fun MainNavHost(
     reviewContent: @Composable () -> Unit = {},
     inboxBadgeCount: Int = 0,
     onPrivacyLogout: () -> Unit = {},
+    statusBanner: @Composable () -> Unit = {},
     syncCenterContent: @Composable () -> Unit = {
         SyncCenterScreen(onBack = { navController.popBackStack() })
     },
@@ -59,24 +60,27 @@ fun MainNavHost(
         bottomBar = {
             val backStackEntry by navController.currentBackStackEntryAsState()
             val currentRoute = backStackEntry?.destination?.route
-            MainNavigationBar(
-                currentRoute = currentRoute,
-                inboxBadgeCount = inboxBadgeCount,
-                onNavigate = { screen ->
-                    if (currentRoute != screen.route) {
-                        val isNestedDestination = currentRoute != null && bottomNavScreens.none { it.route == currentRoute }
-                        val returnedToExistingTab = isNestedDestination &&
-                            navController.popBackStack(screen.route, inclusive = false)
-                        if (!returnedToExistingTab) {
-                            navController.navigate(screen.route) {
-                                popUpTo(Screen.Track.route) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
+            Column {
+                statusBanner()
+                MainNavigationBar(
+                    currentRoute = currentRoute,
+                    inboxBadgeCount = inboxBadgeCount,
+                    onNavigate = { screen ->
+                        if (currentRoute != screen.route) {
+                            val isNestedDestination = currentRoute != null && bottomNavScreens.none { it.route == currentRoute }
+                            val returnedToExistingTab = isNestedDestination &&
+                                navController.popBackStack(screen.route, inclusive = false)
+                            if (!returnedToExistingTab) {
+                                navController.navigate(screen.route) {
+                                    popUpTo(Screen.Track.route) { saveState = true }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
                             }
                         }
-                    }
-                },
-            )
+                    },
+                )
+            }
         },
     ) { innerPadding ->
         NavHost(

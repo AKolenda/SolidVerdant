@@ -14,6 +14,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -23,6 +24,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -40,7 +42,7 @@ import dev.tricked.solidverdant.sync.SyncStatusReporter
 import dev.tricked.solidverdant.ui.auth.AuthState
 import dev.tricked.solidverdant.ui.auth.AuthViewModel
 import dev.tricked.solidverdant.ui.calendar.CalendarScreen
-import dev.tricked.solidverdant.ui.components.AppStatusOverlay
+import dev.tricked.solidverdant.ui.components.AppStatusBanner
 import dev.tricked.solidverdant.ui.login.LoginScreen
 import dev.tricked.solidverdant.ui.navigation.MainNavHost
 import dev.tricked.solidverdant.ui.navigation.ReviewRoutes
@@ -106,32 +108,33 @@ open class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background,
                 ) {
-                    AppStatusOverlay(
-                        syncStatus = syncStatus,
-                        onRetrySync = {
-                            val organizationId = authViewModel.uiState.value.currentMembership?.organizationId
-                            if (organizationId != null) {
-                                trackingViewModel.retryAllSync(organizationId)
-                            } else {
-                                trackingViewModel.retrySync()
-                            }
+                    SolidVerdantApp(
+                        statusBanner = {
+                            AppStatusBanner(
+                                syncStatus = syncStatus,
+                                onRetrySync = {
+                                    val organizationId = authViewModel.uiState.value.currentMembership?.organizationId
+                                    if (organizationId != null) {
+                                        trackingViewModel.retryAllSync(organizationId)
+                                    } else {
+                                        trackingViewModel.retrySync()
+                                    }
+                                },
+                            )
                         },
-                    ) {
-                        SolidVerdantApp(
-                            authViewModel = authViewModel,
-                            trackingViewModel = trackingViewModel,
-                            handoffOrganizationId = handoffOrganizationId,
-                            onHandoffConsumed = { handoffOrganizationId = null },
-                            editActiveEntryRequested = editActiveEntryRequested,
-                            onEditActiveEntryConsumed = { editActiveEntryRequested = false },
-                            pendingReviewRoute = pendingReviewRoute,
-                            onPendingReviewRouteConsumed = { pendingReviewRoute = null },
-                            calendarInitialDate = pendingCalendarDate,
-                            onCalendarInitialDateConsumed = { pendingCalendarDate = null },
-                        )
-                        // After a stop on a shop calendar part: what happens to the part next.
-                        NextStepHost()
-                    }
+                        authViewModel = authViewModel,
+                        trackingViewModel = trackingViewModel,
+                        handoffOrganizationId = handoffOrganizationId,
+                        onHandoffConsumed = { handoffOrganizationId = null },
+                        editActiveEntryRequested = editActiveEntryRequested,
+                        onEditActiveEntryConsumed = { editActiveEntryRequested = false },
+                        pendingReviewRoute = pendingReviewRoute,
+                        onPendingReviewRouteConsumed = { pendingReviewRoute = null },
+                        calendarInitialDate = pendingCalendarDate,
+                        onCalendarInitialDateConsumed = { pendingCalendarDate = null },
+                    )
+                    // After a stop on a shop calendar part: what happens to the part next.
+                    NextStepHost()
                 }
             }
         }
@@ -233,6 +236,7 @@ fun SolidVerdantApp(
     onPendingReviewRouteConsumed: () -> Unit = {},
     calendarInitialDate: LocalDate? = null,
     onCalendarInitialDateConsumed: () -> Unit = {},
+    statusBanner: @Composable () -> Unit = {},
 ) {
     val authUiState by authViewModel.uiState.collectAsState()
     val configState by authViewModel.configState.collectAsState()
@@ -316,6 +320,7 @@ fun SolidVerdantApp(
             MainNavHost(
                 navController = navController,
                 inboxBadgeCount = inboxBadgeCount,
+                statusBanner = statusBanner,
                 onPrivacyLogout = { authViewModel.logout() },
                 reviewContent = {
                     ReviewScreen(
@@ -632,5 +637,11 @@ fun SolidVerdantApp(
         }
 
         else -> Unit
+    }
+
+    if (authState != AuthState.LoggedIn) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+            statusBanner()
+        }
     }
 }
