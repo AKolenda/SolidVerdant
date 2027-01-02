@@ -24,37 +24,31 @@ interface SyncMetaDao {
     @Upsert
     suspend fun upsert(meta: SyncMetaEntity)
 
-    /**
-     * Ensure a row exists for [orgId] without touching any freshness column of an existing row.
-     * `INSERT OR IGNORE` seeds a sentinel pull-timestamp of 0 and a NULL push-timestamp only when
-     * the row is absent, so the targeted `UPDATE`s below can update one column in isolation.
-     */
-    @Query("INSERT OR IGNORE INTO sync_meta (organizationId, lastFullSyncAtMs) VALUES (:orgId, 0)")
-    suspend fun ensureRow(orgId: String)
+    @Query(
+        "INSERT INTO sync_meta (organizationId, lastFullSyncAtMs, lastPushAtMs) " +
+            "VALUES (:orgId, :lastFullSyncAtMs, :lastPushAtMs)",
+    )
+    suspend fun insert(orgId: String, lastFullSyncAtMs: Long, lastPushAtMs: Long?)
 
     @Query("UPDATE sync_meta SET lastFullSyncAtMs = :ts WHERE organizationId = :orgId")
-    suspend fun updateFullSyncAt(orgId: String, ts: Long)
+    suspend fun updateFullSyncAt(orgId: String, ts: Long): Int
 
     @Query("UPDATE sync_meta SET lastPushAtMs = :ts WHERE organizationId = :orgId")
-    suspend fun updatePushAt(orgId: String, ts: Long)
+    suspend fun updatePushAt(orgId: String, ts: Long): Int
 
-    /**
-     * Stamp the last full PULL refresh moment without clobbering [SyncMetaEntity.lastPushAtMs].
-     * Insert-if-absent then a single-column UPDATE guarantees the push timestamp is preserved.
-     */
+    /** Preserve the last push timestamp, or leave it null on the first pull. */
     @Transaction
     suspend fun stampFullSync(orgId: String, ts: Long) {
-        ensureRow(orgId)
-        updateFullSyncAt(orgId, ts)
+        if (updateFullSyncAt(orgId, ts) == 0) {
+            insert(orgId, lastFullSyncAtMs = ts, lastPushAtMs = null)
+        }
     }
 
-    /**
-     * Stamp the last successful PUSH moment without clobbering [SyncMetaEntity.lastFullSyncAtMs].
-     * Insert-if-absent then a single-column UPDATE guarantees the pull timestamp is preserved.
-     */
+    /** Preserve the last full sync timestamp, or use zero if no pull has happened yet. */
     @Transaction
     suspend fun stampPush(orgId: String, ts: Long) {
-        ensureRow(orgId)
-        updatePushAt(orgId, ts)
+        if (updatePushAt(orgId, ts) == 0) {
+            insert(orgId, lastFullSyncAtMs = 0L, lastPushAtMs = ts)
+        }
     }
 }
