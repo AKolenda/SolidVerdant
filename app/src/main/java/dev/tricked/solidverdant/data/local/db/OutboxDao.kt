@@ -13,6 +13,8 @@ import androidx.room.Query
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
+data class OutboxBaseSnapshot(val timeEntryId: String, val baseSnapshotJson: String)
+
 @Dao
 interface OutboxDao {
     @Query("SELECT COUNT(*) FROM outbox")
@@ -20,6 +22,10 @@ interface OutboxDao {
 
     @Query("SELECT * FROM outbox ORDER BY id ASC")
     suspend fun peekAll(): List<OutboxEntity>
+
+    /** Pulls use the first base per entry, including bases held by dead-lettered operations. */
+    @Query("SELECT timeEntryId, baseSnapshotJson FROM outbox WHERE baseSnapshotJson IS NOT NULL ORDER BY id ASC")
+    suspend fun baseSnapshotsOldestFirst(): List<OutboxBaseSnapshot>
 
     /**
      * Operations still eligible for syncing, oldest first. Dead-lettered (permanently failed)
