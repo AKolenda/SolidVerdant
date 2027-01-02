@@ -27,14 +27,16 @@ import dev.tricked.solidverdant.domain.time.TemporalPolicyProvider
 import dev.tricked.solidverdant.sync.SyncTrigger
 import dev.tricked.solidverdant.util.Clock
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.TestDispatcher
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -68,23 +70,19 @@ class TrackingViewModelNetworkRaceTest {
 
     @Before
     fun setUp() {
-        dispatcher = UnconfinedTestDispatcher(TestCoroutineScheduler())
+        dispatcher = StandardTestDispatcher(TestCoroutineScheduler())
         kotlinx.coroutines.Dispatchers.setMain(dispatcher)
         context.getSharedPreferences(IMMEDIATE_CACHE, Context.MODE_PRIVATE).edit().clear().commit()
         db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            // Keep Room emissions on the same test clock as Main and the polling timer.
+            .setQueryCoroutineContext(dispatcher)
             .allowMainThreadQueries()
             .build()
     }
 
     @After
     fun tearDown() {
-        val testViewModels = viewModels.toList()
         viewModels.clear()
-        val scopeJobs = testViewModels.mapNotNull { it.cancelScopeForTest() }
-        dispatcher.scheduler.advanceUntilIdle()
-        kotlinx.coroutines.runBlocking {
-            scopeJobs.forEach { it.join() }
-        }
         shadowOf(Looper.getMainLooper()).idle()
         dispatcher.scheduler.advanceUntilIdle()
         db.close()
@@ -92,8 +90,17 @@ class TrackingViewModelNetworkRaceTest {
         kotlinx.coroutines.Dispatchers.resetMain()
     }
 
+    // runTest drains its scheduler before JUnit teardown. A timer can keep it busy after a failed assertion.
+    private fun runTrackingTest(block: suspend () -> Unit) = runTest(dispatcher.scheduler) {
+        try {
+            block()
+        } finally {
+            viewModels.mapNotNull { it.cancelScopeForTest() }.joinAll()
+        }
+    }
+
     @Test
-    fun intermittent_active_poll_failure_keeps_the_cached_running_timer_visible() = runTest(dispatcher.scheduler) {
+    fun intermittent_active_poll_failure_keeps_the_cached_running_timer_visible() = runTrackingTest {
         val active = entry("cached-active")
         val settings = SettingsDataStore(context)
         settings.cacheTrackingState(
@@ -116,11 +123,10 @@ class TrackingViewModelNetworkRaceTest {
         assertTrue(viewModel.uiState.value.isTracking)
         assertEquals(active.id, viewModel.uiState.value.currentTimeEntry?.id)
         assertTrue(viewModel.uiState.value.error?.contains("offline") == true)
-        viewModel.cancelScopeForTest()
     }
 
     @Test
-    fun late_active_response_after_backgrounding_cannot_clear_the_cached_timer() = runTest(dispatcher.scheduler) {
+    fun late_active_response_after_backgrounding_cannot_clear_the_cached_timer() = runTrackingTest {
         val active = entry("cached-active")
         val settings = SettingsDataStore(context)
         settings.cacheTrackingState(
@@ -140,18 +146,22 @@ class TrackingViewModelNetworkRaceTest {
         }
         val viewModel = viewModel(authRepository, settings)
 
-        viewModel.onAppForegrounded(ORG, MEMBER, refreshAll = false)
-        viewModel.onAppBackgrounded()
-        response.complete(Result.success(null))
+        try {
+            viewModel.onAppForegrounded(ORG, MEMBER, refreshAll = false)
+            dispatcher.scheduler.runCurrent()
+            coVerify(exactly = 1) { authRepository.getActiveTimeEntry() }
+            viewModel.onAppBackgrounded()
+        } finally {
+            response.complete(Result.success(null))
+        }
         dispatcher.scheduler.runCurrent()
 
         assertTrue(viewModel.uiState.value.isTracking)
         assertEquals(active.id, viewModel.uiState.value.currentTimeEntry?.id)
-        viewModel.cancelScopeForTest()
     }
 
     @Test
-    fun poll_cannot_restore_the_old_start_while_an_edit_is_waiting_to_sync() = runTest(dispatcher.scheduler) {
+    fun poll_cannot_restore_the_old_start_while_an_edit_is_waiting_to_sync() = runTrackingTest {
         val active = entry("server-1")
         val auth = mockk<AuthRepository>(relaxed = true)
         coEvery { auth.getActiveTimeEntry() } returns Result.success(active)
@@ -171,20 +181,17 @@ class TrackingViewModelNetworkRaceTest {
         db.timeEntryDao().upsert(adjusted.toEntity(updatedAt = 2L, syncState = SyncState.PENDING))
         val remote = FakeRemoteDataSource(projectsGate = CompletableDeferred())
         val viewModel = viewModel(auth, SettingsDataStore(context), remote)
-        try {
-            viewModel.loadAllData(ORG, MEMBER)
-            viewModel.uiState.first { it.currentTimeEntry?.start == adjusted.start }
-            viewModel.onAppForegrounded(ORG, MEMBER, refreshAll = false)
-            db.catalogDao().upsertProjects(listOf(Project(id = "refresh", name = "Refresh", color = "#123456").toEntity(ORG)))
-            val refreshed = viewModel.uiState.first { it.projects.any { project -> project.id == "refresh" } }
-            assertEquals(adjusted.start, refreshed.currentTimeEntry?.start)
-        } finally {
-            viewModel.cancelScopeForTest()
-        }
+        viewModel.loadAllData(ORG, MEMBER)
+        viewModel.uiState.first { it.currentTimeEntry?.start == adjusted.start }
+        viewModel.onAppForegrounded(ORG, MEMBER, refreshAll = false)
+        dispatcher.scheduler.runCurrent()
+        db.catalogDao().upsertProjects(listOf(Project(id = "refresh", name = "Refresh", color = "#123456").toEntity(ORG)))
+        val refreshed = viewModel.uiState.first { it.projects.any { project -> project.id == "refresh" } }
+        assertEquals(adjusted.start, refreshed.currentTimeEntry?.start)
     }
 
     @Test
-    fun externally_polled_timer_survives_a_later_room_emission() = runTest(dispatcher.scheduler) {
+    fun externally_polled_timer_survives_a_later_room_emission() = runTrackingTest {
         val active = entry("other-active", organizationId = OTHER_ORG)
         val authRepository = mockk<AuthRepository>(relaxed = true)
         coEvery { authRepository.getActiveTimeEntry() } returns Result.success(active)
@@ -210,11 +217,10 @@ class TrackingViewModelNetworkRaceTest {
                 state.currentTimeEntry?.id == active.id
         }
         assertEquals(active.id, viewModel.uiState.value.currentTimeEntry?.id)
-        viewModel.cancelScopeForTest()
     }
 
     @Test
-    fun stale_older_active_poll_cannot_hide_a_newer_room_timer() = runTest(dispatcher.scheduler) {
+    fun stale_older_active_poll_cannot_hide_a_newer_room_timer() = runTrackingTest {
         val newer = entry(
             id = "newer-room-active",
             description = "started later",
@@ -226,7 +232,11 @@ class TrackingViewModelNetworkRaceTest {
             start = "2026-07-07T08:00:00Z",
         )
         val authRepository = mockk<AuthRepository>(relaxed = true)
-        coEvery { authRepository.getActiveTimeEntry() } returns Result.success(older)
+        val polls = AtomicInteger(0)
+        coEvery { authRepository.getActiveTimeEntry() } coAnswers {
+            polls.incrementAndGet()
+            Result.success(older)
+        }
         val viewModel = viewModel(authRepository, SettingsDataStore(context))
 
         viewModel.loadAllData(ORG, MEMBER)
@@ -234,22 +244,20 @@ class TrackingViewModelNetworkRaceTest {
         db.timeEntryDao().upsert(newer.toEntity(updatedAt = 2L))
         viewModel.uiState.first { it.currentTimeEntry?.id == newer.id }
 
+        val beforeForeground = polls.get()
         viewModel.onAppForegrounded(ORG, MEMBER, refreshAll = false)
         dispatcher.scheduler.runCurrent()
 
-        try {
-            assertEquals(
-                "An older active response must not replace a newer timer already synced into Room",
-                newer.id,
-                viewModel.uiState.value.currentTimeEntry?.id,
-            )
-        } finally {
-            viewModel.cancelScopeForTest()
-        }
+        assertEquals(beforeForeground + 1, polls.get())
+        assertEquals(
+            "An older active response must not replace a newer timer already synced into Room",
+            newer.id,
+            viewModel.uiState.value.currentTimeEntry?.id,
+        )
     }
 
     @Test
-    fun late_active_response_cannot_overwrite_a_newer_poll_result() = runTest(dispatcher.scheduler) {
+    fun late_active_response_cannot_overwrite_a_newer_poll_result() = runTrackingTest {
         val firstResponse = CompletableDeferred<Result<TimeEntry?>>()
         val secondResponse = CompletableDeferred<Result<TimeEntry?>>()
         val calls = AtomicInteger(0)
@@ -260,7 +268,9 @@ class TrackingViewModelNetworkRaceTest {
         val viewModel = viewModel(authRepository, SettingsDataStore(context))
 
         viewModel.onAppForegrounded(ORG, MEMBER, refreshAll = false)
+        dispatcher.scheduler.runCurrent()
         viewModel.onAppForegrounded(ORG, MEMBER, refreshAll = false)
+        dispatcher.scheduler.runCurrent()
         assertEquals(2, calls.get())
 
         val newer = entry("newer-active", description = "newer")
@@ -273,11 +283,10 @@ class TrackingViewModelNetworkRaceTest {
         dispatcher.scheduler.runCurrent()
 
         assertEquals(newer.id, viewModel.uiState.value.currentTimeEntry?.id)
-        viewModel.cancelScopeForTest()
     }
 
     @Test
-    fun duplicate_scroll_callbacks_issue_only_one_history_request() = runTest(dispatcher.scheduler) {
+    fun duplicate_scroll_callbacks_issue_only_one_history_request() = runTrackingTest {
         val remote = FakeRemoteDataSource(
             entries = (0 until HISTORY_LIMIT).map { index ->
                 entry(
@@ -313,11 +322,10 @@ class TrackingViewModelNetworkRaceTest {
             ),
         )
         dispatcher.scheduler.runCurrent()
-        viewModel.cancelScopeForTest()
     }
 
     @Test
-    fun late_history_page_after_switching_organization_is_ignored() = runTest(dispatcher.scheduler) {
+    fun late_history_page_after_switching_organization_is_ignored() = runTrackingTest {
         val remote = FakeRemoteDataSource(
             entries = (0 until HISTORY_LIMIT).map { index ->
                 entry(
@@ -355,11 +363,10 @@ class TrackingViewModelNetworkRaceTest {
 
         assertTrue(viewModel.uiState.value.timeEntries.none { it.id == "stale-page" })
         assertFalse(viewModel.uiState.value.isLoadingMoreTimeEntries)
-        viewModel.cancelScopeForTest()
     }
 
     @Test
-    fun failed_history_page_can_retry_after_network_returns() = runTest(dispatcher.scheduler) {
+    fun failed_history_page_can_retry_after_network_returns() = runTrackingTest {
         val remote = FakeRemoteDataSource(
             entries = (0 until HISTORY_LIMIT).map { index ->
                 entry(
@@ -394,7 +401,6 @@ class TrackingViewModelNetworkRaceTest {
 
         assertTrue(viewModel.uiState.value.timeEntries.any { it.id == "retried-page" })
         assertNull(viewModel.uiState.value.error)
-        viewModel.cancelScopeForTest()
     }
 
     private fun viewModel(
